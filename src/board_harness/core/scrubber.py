@@ -8,14 +8,16 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable
 
-_PROXY_SEGMENT_RE = re.compile(r"(/proxy/)([^/\s\"'<>?]+)(/|\?|$)")
+_PROXY_SEGMENT_RE = re.compile(
+    r"(/proxy/)(?!\[REDACTED\](?:$|[/\s\"'`<>?#)\]},;]))([^/\s\"'`<>?#)\]},;]+)"
+)
 
 
 def scrub_tokens(text: str, tokens: Iterable[str] = ()) -> str:
     """Redact `/proxy/<token>/` URL segments and any explicit token strings in *text*."""
     if not text:
         return text
-    cleaned = _PROXY_SEGMENT_RE.sub(r"\1[REDACTED]\3", text)
+    cleaned = _PROXY_SEGMENT_RE.sub(r"\1[REDACTED]", text)
     # Sort longest-first so shorter tokens cannot partially mangle longer ones.
     for tok in sorted({t for t in tokens if t}, key=len, reverse=True):
         cleaned = cleaned.replace(tok, "[REDACTED]")

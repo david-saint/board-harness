@@ -41,6 +41,7 @@ interface DeskFocusViewProps {
   liveOutput: string;
   nowMs: number;
   stopping: boolean;
+  sessionPaused: boolean;
   onBackToRow: () => void;
   onInterrupt: (name: string) => Promise<void>;
   onPause: (name: string) => Promise<void>;
@@ -77,7 +78,17 @@ function groupStepsByTurn(steps: AgentStepView[]): TurnGroup[] {
     }));
 }
 
-function getFocusDmHint(name: string, state: PublicAgentState): string {
+function getFocusDmHint(
+  name: string,
+  state: PublicAgentState,
+  sessionPaused = false,
+): string {
+  if (state === "failed") {
+    return `Cannot message ${name} while failed. Restart it first.`;
+  }
+  if (sessionPaused) {
+    return "Session is paused. Unpause to message.";
+  }
   switch (state) {
     case "working":
       return `${name} is mid-turn: it reads this at its next step.`;
@@ -85,8 +96,6 @@ function getFocusDmHint(name: string, state: PublicAgentState): string {
       return `It wakes ${name}.`;
     case "paused":
       return `Runs one turn without unpausing ${name} from the board.`;
-    case "failed":
-      return `Cannot message ${name} while failed. Restart it first.`;
   }
 }
 
@@ -98,6 +107,7 @@ export function DeskFocusView({
   liveOutput,
   nowMs,
   stopping,
+  sessionPaused,
   onBackToRow,
   onInterrupt,
   onPause,
@@ -201,7 +211,7 @@ export function DeskFocusView({
 
   const submitDm = async () => {
     const trimmed = dmDraft.trim();
-    if (!trimmed || dmSending || stopping || isFailed) return;
+    if (!trimmed || dmSending || stopping || isFailed || sessionPaused) return;
     setDmSending(true);
     setDmError(null);
     try {
@@ -227,7 +237,7 @@ export function DeskFocusView({
   };
 
   const canSendDm =
-    !isFailed && !stopping && !dmSending && dmDraft.trim().length > 0;
+    !isFailed && !sessionPaused && !stopping && !dmSending && dmDraft.trim().length > 0;
 
   const renderStep = (step: AgentStepView) => {
     const isRunningCmd =
@@ -726,7 +736,7 @@ export function DeskFocusView({
               Message {agent.name} directly
             </label>
             <div
-              className={`msg-tray msg-tray-dm${isFailed || stopping ? " is-disabled" : ""}`}
+              className={`msg-tray msg-tray-dm${isFailed || sessionPaused || stopping ? " is-disabled" : ""}`}
             >
               <RichMessageField
                 id={`dm-${agent.name}-focus`}
@@ -734,7 +744,7 @@ export function DeskFocusView({
                 onChange={setDmDraft}
                 onSubmit={() => void submitDm()}
                 placeholder={`Message ${agent.name} directly`}
-                disabled={isFailed || stopping || dmSending}
+                disabled={isFailed || sessionPaused || stopping || dmSending}
                 minRows={1}
                 validMentions={agentNames}
               />
@@ -754,7 +764,9 @@ export function DeskFocusView({
               </span>
             </div>
             {dmError && <p className="form-error">{dmError}</p>}
-            <p className="dm-hint">{getFocusDmHint(agent.name, agent.state)}</p>
+            <p className="dm-hint">
+              {getFocusDmHint(agent.name, agent.state, sessionPaused)}
+            </p>
           </form>
         </aside>
       </div>

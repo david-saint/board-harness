@@ -5,6 +5,7 @@ import {
   fetchSharedHistory,
 } from "../api/client";
 import type {
+  NetworkMode,
   SharedDiffView,
   SharedFileContentView,
   SharedFileView,
@@ -29,6 +30,7 @@ interface FolderFocusViewProps {
   files: SharedFileView[];
   selectedPath: string | null;
   hostSharedPath: string;
+  networkMode: NetworkMode;
   sharedRevision: number;
   onSelectPath: (path: string) => void;
   onBackToRow: () => void;
@@ -97,6 +99,7 @@ export function FolderFocusView({
   files,
   selectedPath,
   hostSharedPath,
+  networkMode,
   sharedRevision,
   onSelectPath,
   onBackToRow,
@@ -422,6 +425,7 @@ export function FolderFocusView({
           content={content}
           diff={diff}
           mode={mode}
+          networkMode={networkMode}
           loading={loading}
           error={error}
           isFocus

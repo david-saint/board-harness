@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { fetchSharedDiff, fetchSharedFile } from "../api/client";
 import type {
+  NetworkMode,
   SharedDiffView,
   SharedFileContentView,
   SharedFileView,
@@ -22,6 +23,7 @@ import { SharedFilePreview } from "./SharedFilePreview";
 interface FolderPanelProps {
   files: SharedFileView[];
   selectedPath: string | null;
+  networkMode: NetworkMode;
   sharedRevision: number;
   onSelectPath: (path: string) => void;
   onOpenFolderFocus: (path?: string) => void;
@@ -43,6 +45,7 @@ export function formatFileListMeta(file: SharedFileView): string {
 export function FolderPanel({
   files,
   selectedPath,
+  networkMode,
   sharedRevision,
   onSelectPath,
   onOpenFolderFocus,
@@ -248,6 +251,7 @@ export function FolderPanel({
               content={content}
               diff={diff}
               mode={effectiveMode}
+              networkMode={networkMode}
               loading={loading}
               error={error}
             />

@@ -140,24 +140,48 @@ def _scrub_obj(value: Any, token: str) -> Any:
     return scrub_tokens(str(value), (token,))
 
 
-def _read_tail_preview(path_str: str | None, token: str) -> tuple[str, bool]:
+def _read_tail_preview(
+    path_str: str | None,
+    token: str,
+    *,
+    cmd_prefix: bytes | None = None,
+) -> tuple[str, bool]:
     if not path_str:
         return "", False
     path = Path(path_str)
     try:
         size = path.stat().st_size
         with path.open("rb") as fh:
-            if size > _OUTPUT_PREVIEW_BYTES:
+            body_offset = 0
+            if cmd_prefix and size >= len(cmd_prefix):
+                head = fh.read(len(cmd_prefix))
+                if head == cmd_prefix:
+                    body_offset = len(cmd_prefix)
+                else:
+                    fh.seek(0)
+            body_size = max(size - body_offset, 0)
+            if body_size == 0:
+                return "", False
+            if body_size > _OUTPUT_PREVIEW_BYTES:
                 fh.seek(size - _OUTPUT_PREVIEW_BYTES)
                 raw = fh.read(_OUTPUT_PREVIEW_BYTES)
                 truncated = True
             else:
-                raw = fh.read()
+                fh.seek(body_offset)
+                raw = fh.read(body_size)
                 truncated = False
     except OSError:
         return "", False
     text = raw.decode("utf-8", errors="replace")
     return scrub_tokens(text, (token,)), truncated
+
+
+def _is_proxy_state_gate_error(summary: str | None) -> bool:
+    """Return True when a turn ended with a proxy 403 due to server-side state change (interrupt/pause/stop)."""
+    if not summary:
+        return False
+    low = summary.lower()
+    return "http 403" in low and "not in working state" in low
 
 
 class BoardAgent(Agent):
@@ -175,11 +199,13 @@ class BoardAgent(Agent):
         token: str,
         transport: httpx.BaseTransport | None = None,
         shared_dir: Path | str = Path("/shared"),
+        output_poll_interval_s: float = 0.25,
     ) -> None:
         super().__init__(Path(root))
         self._server_url = server_url.rstrip("/")
         self._token = token
         self._shared_dir = Path(shared_dir)
+        self._output_poll_interval_s = max(0.02, float(output_poll_interval_s))
         self._client = httpx.Client(
             base_url=self._server_url,
             headers={"Authorization": f"Bearer {token}"},
@@ -193,13 +219,20 @@ class BoardAgent(Agent):
         self._status_cache_resp: StatusLineResponse | None = None
         self._last_seen_board_post_id: int | None = None
 
-        # Pre/post bash snapshot tracking for `/shared` attribution windows.
+        # Pre/post bash snapshot tracking for `/shared` attribution windows and live stdout tailing.
         self._cmd_lock = threading.Lock()
         self._active_cmd_id: str | None = None
         self._active_cmd_before: dict[str, tuple[int, int]] | None = None
         self._active_cmd_output_path: str | None = None
+        self._active_cmd_prefix: bytes | None = None
+        self._tail_stop: threading.Event | None = None
+        self._tail_thread: threading.Thread | None = None
         self._pending_cmd_desc: str = ""
         self._pending_cmd_output_path: str | None = None
+
+        # Buffered assistant text streamed via Freehand's `stream` observer events.
+        self._assistant_lock = threading.Lock()
+        self._assistant_chunks: list[str] = []
 
         self.pre_bash_hook = self._pre_bash_hook
         self.post_bash_hook = self._post_bash_hook
@@ -234,10 +267,85 @@ class BoardAgent(Agent):
         self._last_seen_board_post_id = parsed.last_seen_board_post_id
         return combine_status_line(base, parsed.board_segment, parsed.shared_segment)
 
+    def _clear_assistant_buffer(self) -> None:
+        with self._assistant_lock:
+            self._assistant_chunks.clear()
+
+    def _flush_assistant_text(self) -> None:
+        with self._assistant_lock:
+            if not self._assistant_chunks:
+                return
+            raw = "".join(self._assistant_chunks)
+            self._assistant_chunks.clear()
+        text = self.scrub(raw).strip()
+        if not text:
+            return
+        event_payload: dict[str, Any] = {
+            "kind": "assistant",
+            "turn": int(self.meta.get("turn") or 0),
+            "text": text,
+            "data": {"text": text},
+        }
+        with contextlib.suppress(Exception):
+            self._client.post("/agent/events", json=event_payload, timeout=10.0)
+
+    def _start_output_tailer(
+        self,
+        cmd_id: str,
+        out_path: str,
+        turn: int,
+        cmd_prefix: bytes | None,
+    ) -> None:
+        stop_ev = threading.Event()
+        with self._cmd_lock:
+            prev_stop = self._tail_stop
+            self._tail_stop = stop_ev
+        if prev_stop is not None:
+            prev_stop.set()
+
+        def _tail() -> None:
+            last_size = -1
+            last_mtime_ns = -1
+            last_preview = ""
+            path = Path(out_path)
+            while not stop_ev.wait(self._output_poll_interval_s):
+                try:
+                    st = path.stat()
+                except OSError:
+                    continue
+                if st.st_size == last_size and st.st_mtime_ns == last_mtime_ns:
+                    continue
+                last_size = st.st_size
+                last_mtime_ns = st.st_mtime_ns
+                preview, truncated = _read_tail_preview(out_path, self._token, cmd_prefix=cmd_prefix)
+                if not preview or preview == last_preview:
+                    continue
+                last_preview = preview
+                payload: dict[str, Any] = {
+                    "kind": "command_output",
+                    "cmd_id": cmd_id,
+                    "turn": turn,
+                    "output_preview": preview,
+                    "output_truncated": truncated,
+                    "data": {
+                        "cmd_id": cmd_id,
+                        "output_preview": preview,
+                        "output_truncated": truncated,
+                    },
+                }
+                with contextlib.suppress(Exception):
+                    self._client.post("/agent/events", json=payload, timeout=10.0)
+
+        thread = threading.Thread(target=_tail, daemon=True, name=f"board-cmd-tail-{cmd_id[:8]}")
+        with self._cmd_lock:
+            self._tail_thread = thread
+        thread.start()
+
     def _pre_bash_hook(self, cmd: str) -> str | None:
         cmd_id = uuid.uuid4().hex
         started_mono = time.monotonic()
         before = scan_shared_tree(self._shared_dir)
+        cmd_prefix = f"$ {cmd}\n".encode()
         with self._cmd_lock:
             desc = self._pending_cmd_desc
             out_path = self._pending_cmd_output_path
@@ -246,6 +354,7 @@ class BoardAgent(Agent):
             self._active_cmd_id = cmd_id
             self._active_cmd_before = before
             self._active_cmd_output_path = out_path
+            self._active_cmd_prefix = cmd_prefix
 
         payload = CommandStartRequest(
             cmd_id=cmd_id,
@@ -255,6 +364,8 @@ class BoardAgent(Agent):
         )
         with contextlib.suppress(Exception):
             self._client.post("/agent/shared/cmd-start", json=payload.model_dump(mode="json"), timeout=10.0)
+        if out_path:
+            self._start_output_tailer(cmd_id, out_path, int(self.meta.get("turn") or 0), cmd_prefix)
         return None
 
     def _post_bash_hook(self, cmd: str, rc: int, dur: float) -> None:
@@ -266,17 +377,28 @@ class BoardAgent(Agent):
             cmd_id = self._active_cmd_id
             before = self._active_cmd_before
             out_path = self._active_cmd_output_path
+            cmd_prefix = self._active_cmd_prefix
+            tail_stop = self._tail_stop
+            tail_thread = self._tail_thread
             self._active_cmd_id = None
             self._active_cmd_before = None
             self._active_cmd_output_path = None
+            self._active_cmd_prefix = None
+            self._tail_stop = None
+            self._tail_thread = None
+
+        if tail_stop is not None:
+            tail_stop.set()
+        if tail_thread is not None and tail_thread.is_alive() and tail_thread is not threading.current_thread():
+            tail_thread.join(timeout=2.0)
 
         if cmd_id is None or before is None:
             return
 
         ended_mono = time.monotonic()
         after = scan_shared_tree(self._shared_dir)
-        changed_paths, deleted_paths = diff_snapshots(before, after)
-        output_preview, output_truncated = _read_tail_preview(out_path, self._token)
+        changed_paths, deleted_paths = diff_snapshots(before, after, root=self._shared_dir)
+        output_preview, output_truncated = _read_tail_preview(out_path, self._token, cmd_prefix=cmd_prefix)
 
         payload = CommandEndRequest(
             cmd_id=cmd_id,
@@ -292,13 +414,34 @@ class BoardAgent(Agent):
             self._client.post("/agent/shared/cmd-end", json=payload.model_dump(mode="json"), timeout=10.0)
 
     def _on_observe(self, kind: str, data: dict[str, Any]) -> None:
-        if kind == "tool_start" and data.get("name") == "bash":
-            args = data.get("args")
-            desc = str(args.get("description") or "") if isinstance(args, dict) else ""
-            out_path = data.get("output")
-            with self._cmd_lock:
-                self._pending_cmd_desc = desc
-                self._pending_cmd_output_path = str(out_path) if out_path else None
+        if kind == "model_call":
+            self._clear_assistant_buffer()
+            return
+
+        if kind == "stream":
+            event = data.get("event")
+            ev_data = data.get("data")
+            if event == "response.output_text.delta" and isinstance(ev_data, dict):
+                delta = ev_data.get("delta")
+                if isinstance(delta, str) and delta:
+                    with self._assistant_lock:
+                        self._assistant_chunks.append(delta)
+            elif event in ("response.output_item.done", "response.completed"):
+                self._flush_assistant_text()
+            return
+
+        if kind == "retry":
+            self._clear_assistant_buffer()
+
+        if kind == "tool_start":
+            self._flush_assistant_text()
+            if data.get("name") == "bash":
+                args = data.get("args")
+                desc = str(args.get("description") or "") if isinstance(args, dict) else ""
+                out_path = data.get("output")
+                with self._cmd_lock:
+                    self._pending_cmd_desc = desc
+                    self._pending_cmd_output_path = str(out_path) if out_path else None
 
         if kind not in (
             "tool_start",
@@ -347,12 +490,14 @@ class BoardAgent(Agent):
         resp.raise_for_status()
         return True
 
-    def report_turn_end(self, reply_text: str) -> TurnEndResponse:
+    def report_turn_end(self, reply_text: str) -> TurnEndResponse | None:
         req = TurnEndRequest(
             reply_text=self.scrub(reply_text),
             last_seen_post_id=self._last_seen_board_post_id,
         )
         resp = self._client.post("/agent/turn-end", json=req.model_dump(mode="json"), timeout=10.0)
+        if resp.status_code == 409:
+            return None
         resp.raise_for_status()
         return TurnEndResponse.model_validate(resp.json())
 
@@ -387,6 +532,8 @@ def run_wrapper(
 
     stop_event = threading.Event()
     failed_event = threading.Event()
+    cancel_requested = threading.Event()
+    turn_state_lock = threading.Lock()
     wake_lock = threading.Lock()
     claimed_wake_seq: int = -1
     turn_thread: threading.Thread | None = None
@@ -396,14 +543,19 @@ def run_wrapper(
         current_wake: WakePayload | None = initial_wake
         try:
             while current_wake is not None:
-                if stop_event.is_set():
+                if stop_event.is_set() or cancel_requested.is_set():
                     return
+                # Drain any stale queued DMs from a prior turn's final model call before acking the next wake
+                # (the server resets unconsumed final-call DMs back to delivered=0 and includes them in `wake`).
+                agent.take_pending()
                 if not agent.ack_wake(current_wake.wake_seq):
                     return
                 prompt_text = format_wake_message(current_wake)
                 status, summary = agent.submit(prompt_text, clear_cancel=False)
                 if status in ("replied", "done"):
                     end_resp = agent.report_turn_end(summary)
+                    if end_resp is None:
+                        return
                     if end_resp.action == "continue" and end_resp.wake is not None:
                         with wake_lock:
                             if end_resp.wake.wake_seq > claimed_wake_seq:
@@ -412,17 +564,32 @@ def run_wrapper(
                         continue
                     return
 
+                with turn_state_lock:
+                    was_cancelled = stop_event.is_set() or cancel_requested.is_set()
+                if was_cancelled or _is_proxy_state_gate_error(summary):
+                    agent._clear_assistant_buffer()
+                    agent.close_active_command()
+                    agent.interrupted()
+                    return
+
                 reason = agent.scrub(summary or f"turn ended with status {status}")
                 agent.log(f"turn failed ({status}): {reason}")
                 failed_event.set()
                 agent.report_failed(reason, container_alive=True)
                 return
         except Cancelled:
+            agent._clear_assistant_buffer()
             agent.close_active_command()
             agent.interrupted()
             return
         except Exception as exc:
+            agent._clear_assistant_buffer()
             agent.close_active_command()
+            with turn_state_lock:
+                was_cancelled = stop_event.is_set() or cancel_requested.is_set()
+            if was_cancelled:
+                agent.interrupted()
+                return
             reason = agent.scrub(f"{type(exc).__name__}: {exc}")
             tb = agent.scrub(traceback.format_exc())
             agent.log(f"unexpected error during turn: {reason}\n{tb}")
@@ -436,6 +603,8 @@ def run_wrapper(
             return
         if turn_thread.is_alive():
             if cancel_if_running:
+                with turn_state_lock:
+                    cancel_requested.set()
                 agent.cancel()
             turn_thread.join()
         turn_thread = None
@@ -454,7 +623,9 @@ def run_wrapper(
                 continue
 
             if poll.stop:
-                stop_event.set()
+                with turn_state_lock:
+                    stop_event.set()
+                    cancel_requested.set()
                 _join_turn(cancel_if_running=True)
                 return 0
 
@@ -463,6 +634,8 @@ def run_wrapper(
                 with wake_lock:
                     claimed_wake_seq = -1
                 failed_event.clear()
+                with turn_state_lock:
+                    cancel_requested.clear()
                 agent.reset_cancel()
 
             if poll.cancel:
@@ -484,6 +657,8 @@ def run_wrapper(
                         if not already_claimed:
                             claimed_wake_seq = poll.wake.wake_seq
                     if not already_claimed:
+                        with turn_state_lock:
+                            cancel_requested.clear()
                         agent.reset_cancel()
                         turn_thread = threading.Thread(
                             target=_run_turn_chain,
@@ -495,7 +670,9 @@ def run_wrapper(
 
             sleep(poll_interval_s)
     finally:
-        stop_event.set()
+        with turn_state_lock:
+            stop_event.set()
+            cancel_requested.set()
         _join_turn(cancel_if_running=True)
         agent.close_http()
 

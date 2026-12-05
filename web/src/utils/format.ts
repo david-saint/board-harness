@@ -342,11 +342,31 @@ function escapeHtml(raw: string): string {
     .replace(/'/g, "&#39;");
 }
 
-function isSafeUrl(href: string | null | undefined): boolean {
-  if (!href) return false;
+export interface RenderMarkdownOptions {
+  /** Allow remote http(s) <img> fetches. Defaults to false (closed-mode safe). */
+  allowRemoteImages?: boolean;
+}
+
+function normalizeUrl(href: string | null | undefined): string {
+  if (!href) return "";
   // Strip ASCII control characters and surrounding whitespace to defeat browser URL parser tricks.
-  const normalized = href.replace(/[\u0000-\u001f\u007f]+/g, "").trim();
+  return href.replace(/[\u0000-\u001f\u007f]+/g, "").trim();
+}
+
+function isRemoteHttpUrl(normalized: string): boolean {
+  const lower = normalized.toLowerCase();
+  return (
+    lower.startsWith("http://") ||
+    lower.startsWith("https://") ||
+    normalized.startsWith("//")
+  );
+}
+
+function isSafeLinkUrl(href: string | null | undefined): boolean {
+  const normalized = normalizeUrl(href);
   if (!normalized) return false;
+  // Reject backslashes that browsers may normalize into protocol-relative //host URLs.
+  if (normalized.includes("\\")) return false;
   if (
     normalized.startsWith("#") ||
     normalized.startsWith("/") ||
@@ -366,6 +386,32 @@ function isSafeUrl(href: string | null | undefined): boolean {
   }
   // Allow scheme-less relative paths (no colon before first path/query/fragment delimiter).
   return !/^[^/?#]*:/.test(normalized);
+}
+
+function isSafeImageUrl(
+  href: string | null | undefined,
+  allowRemoteImages: boolean,
+): boolean {
+  const normalized = normalizeUrl(href);
+  if (!normalized) return false;
+  if (normalized.includes("\\") || normalized.startsWith("//")) return false;
+
+  const lower = normalized.toLowerCase();
+  if (lower.startsWith("http://") || lower.startsWith("https://")) {
+    return allowRemoteImages;
+  }
+
+  // Never allow mailto:, data:, javascript:, blob:, file:, or any other scheme in <img src>.
+  if (/^[^/?#]*:/.test(normalized)) {
+    return false;
+  }
+
+  // Prevent markdown images from triggering same-origin API or proxy endpoints.
+  if (lower.startsWith("/api/") || lower.startsWith("/proxy/")) {
+    return false;
+  }
+
+  return true;
 }
 
 const ALLOWED_MD_TAGS = new Set([
@@ -415,7 +461,10 @@ const DROP_SUBTREE_TAGS = new Set([
   "template",
 ]);
 
-function sanitizeRenderedHtml(rawHtml: string): string {
+function sanitizeRenderedHtml(
+  rawHtml: string,
+  allowRemoteImages: boolean,
+): string {
   if (typeof DOMParser === "undefined") {
     return escapeHtml(rawHtml);
   }
@@ -444,20 +493,49 @@ function sanitizeRenderedHtml(rawHtml: string): string {
         continue;
       }
 
+      if (tag === "img") {
+        const rawSrc = el.getAttribute("src");
+        if (!isSafeImageUrl(rawSrc, allowRemoteImages)) {
+          const alt = (el.getAttribute("alt") ?? "").trim();
+          const normalized = normalizeUrl(rawSrc);
+          const span = doc.createElement("span");
+          span.setAttribute("class", "md-blocked-img");
+          if (!allowRemoteImages && isRemoteHttpUrl(normalized)) {
+            span.setAttribute(
+              "title",
+              `Remote image blocked in closed mode (${normalized})`,
+            );
+            span.textContent = alt
+              ? `[Image blocked in closed mode: ${alt}]`
+              : "[Image blocked in closed mode]";
+          } else {
+            span.textContent = alt;
+          }
+          node.replaceChild(span, el);
+          continue;
+        }
+      }
+
       // Strip all attributes except strict per-tag allowlist.
       for (const attr of Array.from(el.attributes)) {
         const name = attr.name.toLowerCase();
         const val = attr.value;
         if (tag === "a" && (name === "href" || name === "title")) {
-          if (name === "href" && !isSafeUrl(val)) {
+          if (name === "href" && !isSafeLinkUrl(val)) {
             el.removeAttribute(attr.name);
           }
           continue;
         }
         if (tag === "img" && (name === "src" || name === "alt" || name === "title")) {
-          if (name === "src" && !isSafeUrl(val)) {
+          if (name === "src" && !isSafeImageUrl(val, allowRemoteImages)) {
             el.removeAttribute(attr.name);
           }
+          continue;
+        }
+        if (
+          tag === "span" &&
+          ((name === "class" && val === "md-blocked-img") || name === "title")
+        ) {
           continue;
         }
         if (tag === "input" && name === "type" && val.toLowerCase() === "checkbox") {
@@ -480,6 +558,8 @@ function sanitizeRenderedHtml(rawHtml: string): string {
           el.setAttribute("target", "_blank");
           el.setAttribute("rel", "noopener noreferrer");
         }
+      } else if (tag === "img") {
+        el.setAttribute("referrerpolicy", "no-referrer");
       } else if (tag === "input") {
         if (el.getAttribute("type")?.toLowerCase() !== "checkbox") {
           node.removeChild(el);
@@ -496,34 +576,56 @@ function sanitizeRenderedHtml(rawHtml: string): string {
   return doc.body.innerHTML;
 }
 
-const safeRenderer = new marked.Renderer();
-safeRenderer.html = ({ text }) => escapeHtml(text);
-safeRenderer.link = function ({ href, title, tokens }) {
-  const label = this.parser.parseInline(tokens);
-  if (!isSafeUrl(href)) {
-    return label;
-  }
-  const safeHref = escapeHtml(href ?? "#");
-  const titleAttr = title ? ` title="${escapeHtml(title)}"` : "";
-  return `<a href="${safeHref}"${titleAttr} target="_blank" rel="noopener noreferrer">${label}</a>`;
-};
-safeRenderer.image = ({ href, title, text }) => {
-  const alt = escapeHtml(text || "");
-  if (!isSafeUrl(href)) return alt;
-  const safeHref = escapeHtml(href ?? "");
-  const titleAttr = title ? ` title="${escapeHtml(title)}"` : "";
-  return `<img src="${safeHref}" alt="${alt}"${titleAttr} />`;
-};
+function createSafeRenderer(allowRemoteImages: boolean): InstanceType<typeof marked.Renderer> {
+  const renderer = new marked.Renderer();
+  renderer.html = ({ text }) => escapeHtml(text);
+  renderer.link = function ({ href, title, tokens }) {
+    const label = this.parser.parseInline(tokens);
+    if (!isSafeLinkUrl(href)) {
+      return label;
+    }
+    const safeHref = escapeHtml(href ?? "#");
+    const titleAttr = title ? ` title="${escapeHtml(title)}"` : "";
+    return `<a href="${safeHref}"${titleAttr} target="_blank" rel="noopener noreferrer">${label}</a>`;
+  };
+  renderer.image = ({ href, title, text }) => {
+    const alt = escapeHtml(text || "");
+    const normalized = normalizeUrl(href);
+    if (!isSafeImageUrl(href, allowRemoteImages)) {
+      if (!allowRemoteImages && isRemoteHttpUrl(normalized)) {
+        const safeUrl = escapeHtml(normalized);
+        const label = alt
+          ? `[Image blocked in closed mode: ${alt}]`
+          : "[Image blocked in closed mode]";
+        return `<span class="md-blocked-img" title="Remote image blocked in closed mode (${safeUrl})">${label}</span>`;
+      }
+      return alt;
+    }
+    const safeHref = escapeHtml(href ?? "");
+    const titleAttr = title ? ` title="${escapeHtml(title)}"` : "";
+    return `<img src="${safeHref}" alt="${alt}"${titleAttr} referrerpolicy="no-referrer" />`;
+  };
+  return renderer;
+}
+
+const closedSafeRenderer = createSafeRenderer(false);
+const openSafeRenderer = createSafeRenderer(true);
 
 /** Safely render Markdown to HTML with raw HTML escaped, strict URL allowlist, and DOM sanitization. */
-export function renderSafeMarkdown(markdown: string): string {
+export function renderSafeMarkdown(
+  markdown: string,
+  options: RenderMarkdownOptions = {},
+): string {
+  const allowRemoteImages = options.allowRemoteImages === true;
   const result = marked.parse(markdown, {
     async: false,
     gfm: true,
     breaks: false,
-    renderer: safeRenderer,
+    renderer: allowRemoteImages ? openSafeRenderer : closedSafeRenderer,
   });
-  return typeof result === "string" ? sanitizeRenderedHtml(result) : "";
+  return typeof result === "string"
+    ? sanitizeRenderedHtml(result, allowRemoteImages)
+    : "";
 }
 
 export function isMarkdownPath(path: string): boolean {

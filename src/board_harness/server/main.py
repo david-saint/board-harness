@@ -9,9 +9,11 @@ import json
 import logging
 import os
 import secrets
+import sys
 import tempfile
 import threading
 import time
+import traceback
 import uuid
 from collections.abc import AsyncIterator, Callable, Sequence
 from pathlib import Path
@@ -36,35 +38,137 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 logger = logging.getLogger(__name__)
 
 
+RE_DEFAULT_PROXY_READ_TIMEOUT_S = 300.0
+_LOG_SCRUBBER_LOCK = threading.RLock()
+_ACTIVE_LOG_SCRUBBER: TokenScrubber | None = None
+_BASE_LOG_RECORD_FACTORY: Callable[..., logging.LogRecord] | None = None
+
+
+def _proxy_http_timeout() -> httpx.Timeout:
+    """Build upstream proxy HTTP timeouts with a finite per-read timeout so dead sockets cannot lock slots."""
+    read_s = RE_DEFAULT_PROXY_READ_TIMEOUT_S
+    raw = os.environ.get("BOARD_PROXY_READ_TIMEOUT_S", "").strip()
+    if raw:
+        with contextlib.suppress(ValueError):
+            parsed = float(raw)
+            if parsed > 0:
+                read_s = parsed
+    return httpx.Timeout(connect=30.0, read=read_s, write=30.0, pool=30.0)
+
+
+def _scrub_log_record(record: logging.LogRecord, scrubber: TokenScrubber) -> None:
+    """Scrub message text, arguments, exception tracebacks, and stack info on *record* in place."""
+    if record.args:
+        try:
+            formatted = record.getMessage()
+        except Exception:
+            if isinstance(record.msg, str):
+                record.msg = scrubber.scrub(record.msg)
+            else:
+                record.msg = scrubber.scrub(str(record.msg))
+            if isinstance(record.args, tuple):
+                record.args = tuple(
+                    scrubber.scrub(a) if isinstance(a, str) else a for a in record.args
+                )
+            elif isinstance(record.args, dict):
+                record.args = {
+                    k: (scrubber.scrub(v) if isinstance(v, str) else v)
+                    for k, v in record.args.items()
+                }
+        else:
+            record.msg = scrubber.scrub(formatted)
+            record.args = None
+    elif isinstance(record.msg, str):
+        record.msg = scrubber.scrub(record.msg)
+    elif record.msg is not None:
+        record.msg = scrubber.scrub(str(record.msg))
+
+    if isinstance(record.exc_text, str) and record.exc_text:
+        record.exc_text = scrubber.scrub(record.exc_text)
+
+    if record.exc_info:
+        exc_tuple = record.exc_info
+        if exc_tuple is True:
+            exc_tuple = sys.exc_info()
+        if isinstance(exc_tuple, tuple) and any(exc_tuple):
+            formatted_tb = "".join(traceback.format_exception(*exc_tuple)).rstrip("\n")
+            record.exc_text = scrubber.scrub(formatted_tb)
+        record.exc_info = None
+
+    if isinstance(record.stack_info, str) and record.stack_info:
+        record.stack_info = scrubber.scrub(record.stack_info)
+
+
 class _ScrubbingLogFilter(logging.Filter):
-    """Scrub registered tokens and `/proxy/<token>/` URLs out of server/uvicorn log records."""
+    """Scrub registered tokens and `/proxy/<token>/` URLs out of log records and tracebacks."""
 
     def __init__(self, scrubber: TokenScrubber) -> None:
         super().__init__()
         self._scrubber = scrubber
 
     def filter(self, record: logging.LogRecord) -> bool:
-        if isinstance(record.msg, str):
-            record.msg = self._scrubber.scrub(record.msg)
-        if record.args:
-            if isinstance(record.args, tuple):
-                record.args = tuple(
-                    self._scrubber.scrub(a) if isinstance(a, str) else a for a in record.args
-                )
-            elif isinstance(record.args, dict):
-                record.args = {
-                    k: (self._scrubber.scrub(v) if isinstance(v, str) else v)
-                    for k, v in record.args.items()
-                }
+        _scrub_log_record(record, self._scrubber)
         return True
 
 
+def _attach_filter_to_target(target: logging.Filterer, flt: _ScrubbingLogFilter) -> None:
+    target.filters = [f for f in target.filters if not isinstance(f, _ScrubbingLogFilter)]
+    target.addFilter(flt)
+
+
 def _install_log_scrubber(scrubber: TokenScrubber) -> None:
+    """Install token/traceback scrubbing across all loggers, handlers, and future log records."""
+    global _ACTIVE_LOG_SCRUBBER, _BASE_LOG_RECORD_FACTORY
+    with _LOG_SCRUBBER_LOCK:
+        _ACTIVE_LOG_SCRUBBER = scrubber
+        if _BASE_LOG_RECORD_FACTORY is None:
+            _BASE_LOG_RECORD_FACTORY = logging.getLogRecordFactory()
+
+            def _scrubbing_record_factory(*args: Any, **kwargs: Any) -> logging.LogRecord:
+                assert _BASE_LOG_RECORD_FACTORY is not None
+                rec = _BASE_LOG_RECORD_FACTORY(*args, **kwargs)
+                active = _ACTIVE_LOG_SCRUBBER
+                if active is not None:
+                    _scrub_log_record(rec, active)
+                return rec
+
+            logging.setLogRecordFactory(_scrubbing_record_factory)
+
     flt = _ScrubbingLogFilter(scrubber)
-    for name in ("", "uvicorn", "uvicorn.error", "uvicorn.access"):
-        target = logging.getLogger(name)
-        target.filters = [f for f in target.filters if not isinstance(f, _ScrubbingLogFilter)]
-        target.addFilter(flt)
+    seen_loggers: list[logging.Logger] = [
+        logging.getLogger(name) for name in ("", "uvicorn", "uvicorn.error", "uvicorn.access")
+    ]
+    for obj in list(logging.root.manager.loggerDict.values()):
+        if isinstance(obj, logging.Logger):
+            seen_loggers.append(obj)
+
+    for log_obj in seen_loggers:
+        _attach_filter_to_target(log_obj, flt)
+        for handler in list(log_obj.handlers):
+            _attach_filter_to_target(handler, flt)
+
+
+class _GracefulServer(uvicorn.Server):
+    """Uvicorn server subclass that closes open SSE streams immediately on exit and re-applies log scrubbing."""
+
+    def __init__(self, config: uvicorn.Config, sse: SSEBus) -> None:
+        super().__init__(config)
+        self._sse = sse
+
+    def handle_exit(self, sig: int, frame: Any) -> None:
+        self._sse.close()
+        super().handle_exit(sig, frame)
+
+    async def startup(self, sockets: list[Any] | None = None) -> None:
+        await super().startup(sockets=sockets)
+        state = getattr(self.config.app, "state", None)
+        scrubber = getattr(state, "scrubber", None)
+        if isinstance(scrubber, TokenScrubber):
+            _install_log_scrubber(scrubber)
+
+    async def shutdown(self, sockets: list[Any] | None = None) -> None:
+        self._sse.close()
+        await super().shutdown(sockets=sockets)
 
 
 class _NotifyingUsageSink:
@@ -78,6 +182,44 @@ class _NotifyingUsageSink:
         summary = self._inner.record_usage(record)
         self._engine.on_usage_recorded(summary)
         return summary
+
+
+class _NotifyingProxyGate:
+    """Bridges Lane 2's ProxyGate into `SessionEngine.on_model_call_started` when a call is admitted."""
+
+    def __init__(self, inner: Any, engine: SessionEngine) -> None:
+        self._inner = inner
+        self._engine = engine
+
+    def _notify_started(self, agent_name: str | None) -> None:
+        if not agent_name:
+            return
+        cb = getattr(self._engine, "on_model_call_started", None)
+        if callable(cb):
+            cb(agent_name)
+
+    def authorize(self, *args: Any, **kwargs: Any) -> Any:
+        call = self._inner.authorize(*args, **kwargs)
+        self._notify_started(getattr(call, "agent_name", None))
+        return call
+
+    def check_and_acquire(self, *args: Any, **kwargs: Any) -> Any:
+        verdict = self._inner.check_and_acquire(*args, **kwargs)
+        if getattr(verdict, "allowed", False):
+            self._notify_started(getattr(verdict, "agent_name", None))
+        return verdict
+
+    def release(self, agent_name: str) -> None:
+        self._inner.release(agent_name)
+
+    def inflight_count(self, agent_name: str) -> int:
+        return int(self._inner.inflight_count(agent_name))
+
+    def __repr__(self) -> str:
+        return repr(self._inner)
+
+    def __str__(self) -> str:
+        return str(self._inner)
 
 
 def _default_static_dir() -> Path | None:
@@ -118,8 +260,8 @@ def _try_wire_proxy_stack(
 
     meter = meter_mod.CostMeter(db)
     usage_sink = _NotifyingUsageSink(meter, engine)
-    gate = gate_mod.ProxyGate(db)
-    http_client = httpx.AsyncClient(timeout=httpx.Timeout(connect=30.0, read=None, write=30.0, pool=30.0))
+    gate = _NotifyingProxyGate(gate_mod.ProxyGate(db), engine)
+    http_client = httpx.AsyncClient(timeout=_proxy_http_timeout(), follow_redirects=False)
     proxy = proxy_mod.ModelProxy(
         gate=gate,
         vault=vault,
@@ -412,6 +554,7 @@ def build_runtime_app(
             yield
         finally:
             stop_event.set()
+            sse.close()
             for task in (poller_task, hb_task):
                 task.cancel()
                 with contextlib.suppress(asyncio.CancelledError, Exception):
@@ -450,6 +593,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     server_ref: list[uvicorn.Server] = []
     engine_ref: list[SessionEngine] = []
+    sse_ref: list[SSEBus] = []
 
     def _trigger_shutdown() -> None:
         def _delayed() -> None:
@@ -460,6 +604,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 if not engine_ref or engine_ref[0].all_live_agents_observed_stop():
                     break
                 time.sleep(0.1)
+            if sse_ref:
+                sse_ref[0].close()
             if server_ref:
                 server_ref[0].should_exit = True
 
@@ -479,6 +625,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         on_stop=_trigger_shutdown,
     )
     engine_ref.append(app.state.engine)
+    sse_ref.append(app.state.sse)
     _install_log_scrubber(app.state.auth.scrubber)
 
     uv_config = uvicorn.Config(
@@ -487,8 +634,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         port=args.port,
         log_level="info",
         access_log=False,
+        timeout_graceful_shutdown=5,
     )
-    server = uvicorn.Server(uv_config)
+    server = _GracefulServer(uv_config, app.state.sse)
     server_ref.append(server)
     server.run()
     return 0

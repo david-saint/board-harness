@@ -16,8 +16,8 @@ Interface decisions that go BEYOND ``contracts/API_CONTRACTS.md`` (the contract 
   ``board_harness.core.models.LauncherPlan`` whose ``commands`` are single-line ``sh`` commands run in order by the
   thin launcher (``eval``/``sh -c``), aborting at the first non-zero exit. No command contains a newline.
   ``plan_start(session_dir=None, session_id=None, models=None, network_mode="open", problem_text=None,
-  problem_path=None, starting_files=(), env, live_server_containers=(), config=None, rng=None)``
-  ``plan_resume(session_dir, env, live_server_containers=(), config=None)``
+  problem_path=None, starting_files=(), env, live_server_containers=(), config=None, rng=None, open_browser=True)``
+  ``plan_resume(session_dir, env, live_server_containers=(), config=None, open_browser=True)``
   ``plan_stop(session_dir, config=None)``  ``plan_restart(session_dir, agent_name, config=None)``
   ``plan_delete(session_dir, remove_folder=False, config=None)``  ``plan_open(session_dir, config=None)``
 * ``env`` is the host environment; only the *presence* of the provider key variables is consulted and values must
@@ -58,6 +58,11 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+
+from board_harness.core.catalog import load_catalog
+from board_harness.core.config import HarnessConfig
+from board_harness.core.db import Database
+from board_harness.core.models import LauncherPlan, utc_now_iso
 from board_harness.launcher.helper import (
     plan_delete,
     plan_open,
@@ -66,11 +71,6 @@ from board_harness.launcher.helper import (
     plan_start,
     plan_stop,
 )
-
-from board_harness.core.catalog import load_catalog
-from board_harness.core.config import HarnessConfig
-from board_harness.core.db import Database
-from board_harness.core.models import LauncherPlan, utc_now_iso
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRATCH_PARENT = Path(__file__).resolve().parent
@@ -286,6 +286,12 @@ def do_exec():
             return 127
         sys.stdout.write(r.stdout); sys.stderr.write(r.stderr)
         return r.returncode
+    if command[:2] == ["board-harness-cli", "open"]:
+        if "exec_stdout" in CFG:
+            sys.stdout.write(CFG["exec_stdout"])
+        else:
+            sys.stdout.write(CFG.get("open_exec_stdout", "http://localhost:8080/#fake-boot-nonce\n"))
+        return 0
     sys.stdout.write(CFG.get("exec_stdout", ""))
     return 0
 
@@ -365,6 +371,11 @@ def do_main():
         return 1 if errors else 0
     if sub == "exec":
         return do_exec()
+    if sub == "port":
+        hp = CFG.get("host_port", "")
+        if hp:
+            print(f"127.0.0.1:{hp}")
+        return 0
     if sub == "inspect":
         print("[]"); return 0
     return 0
@@ -424,7 +435,19 @@ class PlanRun:
 
     @property
     def sentinel_execs(self) -> list[dict[str, Any]]:
-        return [e for e in self.kind("exec") if not e["interactive"]]
+        return [
+            e
+            for e in self.kind("exec")
+            if not e["interactive"] and e["command"][:2] != ["board-harness-cli", "open"]
+        ]
+
+    @property
+    def open_execs(self) -> list[dict[str, Any]]:
+        return [
+            e
+            for e in self.kind("exec")
+            if not e["interactive"] and e["command"][:2] == ["board-harness-cli", "open"]
+        ]
 
     @property
     def handoffs(self) -> list[dict[str, Any]]:
@@ -935,6 +958,11 @@ class TestStartOrdering:
         assert last_seq(creates) < server["seq"]
         assert server["seq"] < sentinel["seq"] < handoff["seq"] < first_seq(starts)
         assert connects and server["seq"] < first_seq(connects) < first_seq(starts)
+        assert run.open_execs, "start must mint a page link by default"
+        assert last_seq(starts) < first_seq(run.open_execs)
+        open_calls = [e for e in run.entries if e["tool"] == "open"]
+        assert open_calls, "start must open the browser by default"
+        assert last_seq(run.open_execs) < first_seq(open_calls)
         assert [e["kind"] for e in run.docker if e["kind"] in {"rm", "kill", "stop"}] == []
 
     def test_every_agent_network_exists_before_the_container_that_uses_it_is_created(self, default_boot: Booted) -> None:
@@ -953,19 +981,39 @@ class TestStartOrdering:
         fake.configure(mount_mode="empty", watch_dir=str(session_path(tmp_path)))
         run = fake.run(make_start(tmp_path), safe_root=tmp_path)
         assert not run.ok
-        assert run.kind("start") == [] and run.handoffs == []
+        assert run.kind("start") == [] and run.handoffs == [] and run.opened == []
 
     def test_no_agent_is_started_when_the_server_fails_to_run(self, fake: FakeDocker, tmp_path: Path) -> None:
         fake.configure(fail_on="run")
         run = fake.run(make_start(tmp_path), safe_root=tmp_path)
         assert not run.ok
-        assert run.kind("start") == [] and run.handoffs == []
+        assert run.kind("start") == [] and run.handoffs == [] and run.opened == []
 
     def test_no_agent_is_started_when_an_agent_container_cannot_be_created(self, fake: FakeDocker, tmp_path: Path) -> None:
         fake.configure(fail_on="create")
         run = fake.run(make_start(tmp_path), safe_root=tmp_path)
         assert not run.ok
-        assert run.kind("run") == [] and run.kind("start") == []
+        assert run.kind("run") == [] and run.kind("start") == [] and run.opened == []
+
+    def test_open_browser_false_opts_out_of_browser_open_for_start_and_resume(
+        self, fake: FakeDocker, tmp_path: Path
+    ) -> None:
+        booted = boot(fake, tmp_path, open_browser=False)
+        assert booted.run.open_execs == [] and booted.run.opened == []
+        seed_session_db(booted.session_dir, SESSION_ID, "open", booted.roster)
+        assert fake.run(plan_stop(session_dir=booted.session_dir), safe_root=tmp_path).ok
+        fake.configure(watch_dir=str(booted.session_dir))
+        resumed = fake.run(
+            plan_resume(
+                session_dir=booted.session_dir,
+                env=dict(HOST_ENV),
+                live_server_containers=(),
+                open_browser=False,
+            ),
+            safe_root=tmp_path,
+        )
+        assert resumed.ok, resumed.failed
+        assert resumed.open_execs == [] and resumed.opened == []
 
     def test_no_compose_anywhere(self, default_boot: Booted) -> None:
         tokens = {t for c in default_boot.plan.commands for t in shlex.split(c)}
@@ -1308,6 +1356,11 @@ class TestResume:
         assert server["seq"] < first_seq(connects)
         assert server["seq"] < check["seq"] < handoff["seq"] < first_seq(run.kind("start"))
         assert sorted(run.started) == sorted(booted.agent_containers.values())
+        assert run.open_execs, "resume must mint a page link by default"
+        assert last_seq(run.kind("start")) < first_seq(run.open_execs)
+        open_calls = [e for e in run.entries if e["tool"] == "open"]
+        assert open_calls, "resume must open the browser by default"
+        assert last_seq(run.open_execs) < first_seq(open_calls)
 
     def test_resume_never_recreates_or_removes_agent_containers_so_installed_packages_survive(
         self, fake: FakeDocker, tmp_path: Path
@@ -1654,12 +1707,19 @@ def standin_image(docker_ready: None, tmp_path_factory: pytest.TempPathFactory) 
 
     ctx = tmp_path_factory.mktemp("standin-ctx")
     (ctx / "standin.py").write_text(STANDIN_PY)
+    cli_shim = ctx / "board-harness-cli"
+    cli_shim.write_text(
+        f"#!/bin/sh\nif [ \"${{1:-}}\" = open ]; then echo http://localhost:{port}/#standin; exit 0; fi\nexit 0\n",
+        encoding="utf-8",
+    )
+    cli_shim.chmod(0o755)
     (ctx / "Dockerfile").write_text(
         textwrap.dedent(
             f"""\
             FROM {BASE_IMAGE}
             ENV BH_STANDIN_SOCKET={sock.group(1)} BH_STANDIN_PORT={port}
             COPY standin.py /standin.py
+            COPY board-harness-cli /usr/local/bin/board-harness-cli
             ENTRYPOINT ["python3", "-u", "/standin.py"]
             """
         )
@@ -1698,7 +1758,11 @@ def run_plan_for_real(plan: LauncherPlan, env: dict[str, str], *, tamper: Any = 
         if tamper is not None:
             command = tamper(index, command)
         proc = subprocess.run(
-            ["sh", "-c", command], env={**os.environ, **env}, capture_output=True, text=True, timeout=180
+            ["sh", "-c", command],
+            env={**os.environ, "BOARD_HARNESS_NO_OPEN": "1", **env},
+            capture_output=True,
+            text=True,
+            timeout=180,
         )
         results.append(CmdResult(index, command, proc.returncode, proc.stdout, proc.stderr))
         if proc.returncode != 0:

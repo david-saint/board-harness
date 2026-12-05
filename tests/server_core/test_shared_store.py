@@ -467,7 +467,8 @@ class TestAttribution:
         h.shared.command_started("heron", "c1", 10.0)
         h.shared.command_started("cedar", "c2", 12.0)
         put_file(h.shared_root, "shared.txt", "heron wrote this")
-        h.shared.command_finished("heron", "c1", 15.0, ["shared.txt"], [])
+        (first,) = h.shared.command_finished("heron", "c1", 15.0, ["shared.txt"], [])
+        assert first.ambiguous is True
         put_file(h.shared_root, "shared.txt", "cedar wrote this")
         (second,) = h.shared.command_finished("cedar", "c2", 18.0, ["shared.txt"], [])
         assert second.ambiguous is True
@@ -477,22 +478,48 @@ class TestAttribution:
         h.shared.command_started("heron", "c1", 10.0)
         h.shared.command_started("cedar", "c2", 12.0)
         put_file(h.shared_root, "shared.txt", "one")
-        h.shared.command_finished("cedar", "c2", 14.0, ["shared.txt"], [])
+        (early,) = h.shared.command_finished("cedar", "c2", 14.0, ["shared.txt"], [])
+        assert early.ambiguous is True
         put_file(h.shared_root, "shared.txt", "two")
         (late,) = h.shared.command_finished("heron", "c1", 16.0, ["shared.txt"], [])
         assert late.ambiguous is True
         assert [r["ambiguous"] for r in history(h, "shared.txt")] == [1, 1]
 
-    def test_overlapping_commands_that_touch_different_paths_stay_exact(self, h: Harness) -> None:
-        h.shared.command_started("heron", "c1", 10.0)
-        h.shared.command_started("cedar", "c2", 12.0)
-        put_file(h.shared_root, "x.txt", "heron's file")
-        (x,) = h.shared.command_finished("heron", "c1", 15.0, ["x.txt"], [])
-        put_file(h.shared_root, "y.txt", "cedar's file")
-        (y,) = h.shared.command_finished("cedar", "c2", 18.0, ["y.txt"], [])
+    def test_non_overlapping_commands_touching_different_paths_stay_exact(self, h: Harness) -> None:
+        (x,) = run_shared_command(h.shared, h.shared_root, "heron", "c1", start=10.0, end=15.0, write={"x.txt": "heron's file"})
+        (y,) = run_shared_command(h.shared, h.shared_root, "cedar", "c2", start=16.0, end=20.0, write={"y.txt": "cedar's file"})
         assert (x.author, x.ambiguous) == ("heron", False)
         assert (y.author, y.ambiguous) == ("cedar", False)
         assert [r["ambiguous"] for r in all_events(h)] == [0, 0]
+
+        # Even if a peer's later command starts before the earlier command's finish arrives,
+        # strictly non-overlapping intervals (other_start > ended_mono) stay exact.
+        h.shared.command_started("heron", "c3", 30.0)
+        h.shared.command_started("cedar", "c4", 36.0)
+        put_file(h.shared_root, "z.txt", "heron only")
+        (z,) = h.shared.command_finished("heron", "c3", 35.0, ["z.txt"], [])
+        assert (z.author, z.ambiguous) == ("heron", False)
+        h.shared.command_finished("cedar", "c4", 38.0, [], [])
+
+    def test_command_finishing_while_peer_command_is_active_is_marked_ambiguous_immediately(
+        self, h: Harness
+    ) -> None:
+        run_shared_command(h.shared, h.shared_root, "heron", "c0", start=1.0, end=2.0, write={"old.txt": "base"})
+        h.shared.command_started("heron", "c1", 10.0)
+        h.shared.command_started("cedar", "c2", 12.0)
+        put_file(h.shared_root, "x.txt", "written during overlap")
+        os.symlink("x.txt", h.shared_root / "link.txt")
+        (h.shared_root / "old.txt").unlink()
+        versions = by_path(h.shared.command_finished("heron", "c1", 15.0, ["x.txt", "link.txt"], ["old.txt"]))
+        # While cedar's overlapping command is still active, heron's whole-tree diff cannot rule out cedar.
+        assert (versions["x.txt"].author, versions["x.txt"].ambiguous) == ("heron", True)
+        assert (versions["link.txt"].author, versions["link.txt"].ambiguous) == ("heron", True)
+        assert (versions["old.txt"].author, versions["old.txt"].ambiguous) == ("heron", True)
+        # Once heron is done, cedar finishing with a distinct path that heron never touched stays exact.
+        put_file(h.shared_root, "y.txt", "cedar's file")
+        (y,) = h.shared.command_finished("cedar", "c2", 18.0, ["y.txt"], [])
+        assert (y.author, y.ambiguous) == ("cedar", False)
+        assert [r["ambiguous"] for r in all_events(h)] == [0, 1, 1, 1, 0]
 
     def test_a_deletion_overlapping_an_edit_of_the_same_path_is_ambiguous(self, h: Harness) -> None:
         run_shared_command(h.shared, h.shared_root, "heron", "c0", start=1, end=2, write={"f.txt": "base"})

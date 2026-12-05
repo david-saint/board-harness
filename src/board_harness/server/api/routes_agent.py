@@ -20,7 +20,7 @@ from board_harness.core.models import (
 )
 from board_harness.server.api.auth import AuthContext
 from board_harness.server.board.service import BoardService
-from board_harness.server.state.engine import SessionEngine
+from board_harness.server.state.engine import InvalidAgentStateError, SessionEngine
 
 
 class _AgentPostRequest(BaseModel):
@@ -102,11 +102,14 @@ def build_agent_router(
         req: TurnEndRequest,
         agent_name: str = Depends(require_agent),
     ) -> TurnEndResponse:
-        return engine.complete_turn(
-            agent_name,
-            auth.scrubber.scrub(req.reply_text),
-            last_seen_post_id=req.last_seen_post_id,
-        )
+        try:
+            return engine.complete_turn(
+                agent_name,
+                auth.scrubber.scrub(req.reply_text),
+                last_seen_post_id=req.last_seen_post_id,
+            )
+        except InvalidAgentStateError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
 
     @router.post("/events")
     def post_events(

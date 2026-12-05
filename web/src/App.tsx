@@ -13,6 +13,7 @@ import {
   fetchCommandOutput,
   fetchSnapshot,
   interruptAgent,
+  onAuthError,
   pauseAgent,
   pauseSession,
   restartAgent,
@@ -127,6 +128,9 @@ export function App() {
     string | null
   >(null);
   const [headerBusy, setHeaderBusy] = useState<"pause" | "stop" | null>(null);
+  const [sseStatus, setSseStatus] = useState<
+    "connecting" | "open" | "reconnecting"
+  >("connecting");
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   // Notification bell state
@@ -152,6 +156,7 @@ export function App() {
   const pendingPhoneIndexRef = useRef<number | null>(null);
   const snapshotRefreshTimerRef = useRef<number | null>(null);
   const hiddenAtRef = useRef<number | null>(null);
+  const initialLastEventIdRef = useRef<number | null>(null);
 
   const snapshot = store.snapshot;
 
@@ -175,6 +180,24 @@ export function App() {
     return () => window.clearInterval(id);
   }, [anyWorking, store.stopping]);
 
+  const transitionToAuthRequired = useCallback(
+    (status: number, detail?: string) => {
+      if (snapshotRefreshTimerRef.current !== null) {
+        window.clearTimeout(snapshotRefreshTimerRef.current);
+        snapshotRefreshTimerRef.current = null;
+      }
+      setBoot({
+        status: "auth_required",
+        message:
+          status === 403
+            ? detail ||
+              "Access denied. Open this page via http://localhost:<port>."
+            : "The session server restarted or this browser link expired. Run the command below to reopen the page.",
+      });
+    },
+    [],
+  );
+
   const loadSnapshotNow = useCallback(async () => {
     const snap = await fetchSnapshot();
     setStore((prev) => applySnapshot(prev, snap));
@@ -189,11 +212,14 @@ export function App() {
     if (snapshotRefreshTimerRef.current !== null) return;
     snapshotRefreshTimerRef.current = window.setTimeout(() => {
       snapshotRefreshTimerRef.current = null;
-      void loadSnapshotNow().catch(() => {
-        // Ignore transient background resync error; SSE reconnect will retry
+      void loadSnapshotNow().catch((err) => {
+        if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+          transitionToAuthRequired(err.status, err.detail);
+        }
+        // Ignore transient network resync errors; SSE reconnect will retry
       });
     }, 250);
-  }, [loadSnapshotNow]);
+  }, [loadSnapshotNow, transitionToAuthRequired]);
 
   // Boot: check window.location.hash for #<nonce> -> POST /api/auth/exchange + clear hash -> GET /api/snapshot
   const runBoot = useCallback(async () => {
@@ -221,7 +247,10 @@ export function App() {
         }
       }
 
-      await loadSnapshotNow();
+      const snap = await loadSnapshotNow();
+      initialLastEventIdRef.current = snap.last_event_id;
+      setStore((prev) => (prev.stopping ? { ...prev, stopping: false } : prev));
+      setSseStatus("connecting");
       setBoot({ status: "ready" });
     } catch (err) {
       if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
@@ -411,7 +440,20 @@ export function App() {
   useEffect(() => {
     if (boot.status !== "ready") return;
 
+    const unsubscribeAuth = onAuthError((err) => {
+      transitionToAuthRequired(err.status, err.detail);
+    });
+
+    const handleSnapshotSync = () => {
+      void loadSnapshotNow().catch((err) => {
+        if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+          transitionToAuthRequired(err.status, err.detail);
+        }
+      });
+    };
+
     const unsubscribe = subscribeSessionEvents({
+      initialLastEventId: initialLastEventIdRef.current,
       onDelta: (eventType, payload, eventId) => {
         setStore((prev) => {
           const res = applySSEDelta(prev, eventType, payload, eventId);
@@ -425,9 +467,9 @@ export function App() {
       onNotification: (event) => {
         dispatchBrowserNotification(event);
       },
-      onResyncRequired: () => {
-        void loadSnapshotNow().catch(() => {});
-      },
+      onResyncRequired: handleSnapshotSync,
+      onAuthError: transitionToAuthRequired,
+      onConnectionChange: setSseStatus,
     });
 
     const handleVisibility = () => {
@@ -438,7 +480,7 @@ export function App() {
           hiddenAtRef.current !== null ? Date.now() - hiddenAtRef.current : 0;
         hiddenAtRef.current = null;
         if (awayMs >= 5000) {
-          void loadSnapshotNow().catch(() => {});
+          handleSnapshotSync();
         }
       }
     };
@@ -446,13 +488,14 @@ export function App() {
     document.addEventListener("visibilitychange", handleVisibility);
     return () => {
       unsubscribe();
+      unsubscribeAuth();
       document.removeEventListener("visibilitychange", handleVisibility);
     };
   }, [
     boot.status,
     dispatchBrowserNotification,
     loadSnapshotNow,
-    scheduleSnapshotRefresh,
+    transitionToAuthRequired,
   ]);
 
   // Measure horizontal row scroll + resize, and restore pending scroll after exiting focus
@@ -912,8 +955,24 @@ export function App() {
 
       {store.stopping && (
         <div className="stopping-banner" role="status">
-          Session is stopping. Agents are exiting cleanly and containers will
-          shut down shortly.
+          {sseStatus === "reconnecting" ? (
+            <>
+              Session stopped. Run{" "}
+              <code className="mono">board-harness resume</code> and{" "}
+              <code className="mono">board-harness open</code> when you want to
+              continue.
+            </>
+          ) : (
+            "Session is stopping. Agents are exiting cleanly and containers will shut down shortly."
+          )}
+        </div>
+      )}
+
+      {!store.stopping && sseStatus === "reconnecting" && (
+        <div className="stopping-banner" role="status">
+          Connection to the session server was interrupted. Reconnecting… If you
+          stopped and resumed the session, run{" "}
+          <code className="mono">board-harness open</code>.
         </div>
       )}
 
@@ -949,6 +1008,7 @@ export function App() {
                   liveOutput={store.liveOutputByAgent[agent.name] ?? ""}
                   nowMs={nowMs}
                   stopping={store.stopping}
+                  sessionPaused={snapshot.session.status === "paused"}
                   onInterrupt={handleInterruptAgent}
                   onPause={handlePauseAgent}
                   onUnpause={handleUnpauseAgent}
@@ -965,6 +1025,7 @@ export function App() {
               <FolderPanel
                 files={snapshot.shared_files}
                 selectedPath={selectedSharedPath}
+                networkMode={snapshot.session.network_mode}
                 sharedRevision={store.sharedRevision}
                 onSelectPath={setSelectedSharedPath}
                 onOpenFolderFocus={openFolderFocus}
@@ -1033,6 +1094,7 @@ export function App() {
                   liveOutput={store.liveOutputByAgent[focusedAgent.name] ?? ""}
                   nowMs={nowMs}
                   stopping={store.stopping}
+                  sessionPaused={snapshot.session.status === "paused"}
                   onBackToRow={() => exitFocusToPanel(`agent:${focusedAgent.name}`)}
                   onInterrupt={handleInterruptAgent}
                   onPause={handlePauseAgent}
@@ -1048,6 +1110,7 @@ export function App() {
                   files={snapshot.shared_files}
                   selectedPath={selectedSharedPath}
                   hostSharedPath={snapshot.session.host_shared_path}
+                  networkMode={snapshot.session.network_mode}
                   sharedRevision={store.sharedRevision}
                   onSelectPath={setSelectedSharedPath}
                   onBackToRow={() => exitFocusToPanel("folder")}

@@ -34,6 +34,7 @@ interface DeskPanelProps {
   liveOutput: string;
   nowMs: number;
   stopping: boolean;
+  sessionPaused: boolean;
   onInterrupt: (name: string) => Promise<void>;
   onPause: (name: string) => Promise<void>;
   onUnpause: (name: string) => Promise<void>;
@@ -47,7 +48,17 @@ interface DeskPanelProps {
   dockTarget?: HTMLElement | null;
 }
 
-export function getDmHint(name: string, state: PublicAgentState): string {
+export function getDmHint(
+  name: string,
+  state: PublicAgentState,
+  sessionPaused = false,
+): string {
+  if (state === "failed") {
+    return `Cannot message ${name} while failed. Restart it first.`;
+  }
+  if (sessionPaused) {
+    return "Session is paused. Unpause to message.";
+  }
   switch (state) {
     case "working":
       return `Only ${name} sees this. Mid-turn, so it reads it at its next step.`;
@@ -55,8 +66,6 @@ export function getDmHint(name: string, state: PublicAgentState): string {
       return `Only ${name} sees this. It wakes ${name}.`;
     case "paused":
       return `Only ${name} sees this. Runs one turn without unpausing it from the board.`;
-    case "failed":
-      return `Cannot message ${name} while failed. Restart it first.`;
   }
 }
 
@@ -97,6 +106,7 @@ export function DeskPanel({
   liveOutput,
   nowMs,
   stopping,
+  sessionPaused,
   onInterrupt,
   onPause,
   onUnpause,
@@ -232,7 +242,7 @@ export function DeskPanel({
 
   const sendDm = async () => {
     const trimmed = dmDraft.trim();
-    if (!trimmed || dmSending || stopping || isFailed) return;
+    if (!trimmed || dmSending || stopping || isFailed || sessionPaused) return;
     setDmSending(true);
     setDmError(null);
     try {
@@ -253,7 +263,7 @@ export function DeskPanel({
   };
 
   const canSendDm =
-    !isFailed && !stopping && !dmSending && dmDraft.trim().length > 0;
+    !isFailed && !sessionPaused && !stopping && !dmSending && dmDraft.trim().length > 0;
 
   const stateSinceTime = isFailed
     ? formatTime(agent.last_failed_at)
@@ -637,7 +647,7 @@ export function DeskPanel({
               Message {agent.name} directly
             </label>
             <div
-              className={`msg-tray msg-tray-dm${isFailed || stopping ? " is-disabled" : ""}`}
+              className={`msg-tray msg-tray-dm${isFailed || sessionPaused || stopping ? " is-disabled" : ""}`}
             >
               <RichMessageField
                 id={`dm-${agent.name}`}
@@ -645,7 +655,7 @@ export function DeskPanel({
                 onChange={setDmDraft}
                 onSubmit={() => void sendDm()}
                 placeholder={`Message ${agent.name} directly`}
-                disabled={isFailed || stopping || dmSending}
+                disabled={isFailed || sessionPaused || stopping || dmSending}
                 minRows={1}
                 validMentions={agentNames}
               />
@@ -665,7 +675,9 @@ export function DeskPanel({
               </span>
             </div>
             {dmError && <p className="form-error">{dmError}</p>}
-            <p className="dm-hint">{getDmHint(agent.name, agent.state)}</p>
+            <p className="dm-hint">
+              {getDmHint(agent.name, agent.state, sessionPaused)}
+            </p>
           </form>
           ); return dockTarget ? createPortal(dmForm, dockTarget) : dmForm; })()}
         </div>

@@ -14,6 +14,7 @@ import type {
 export interface SessionStoreState {
   snapshot: SessionSnapshot | null;
   liveOutputByAgent: Record<string, string>;
+  liveOutputCmdIdByAgent: Record<string, string>;
   transcriptsByAgent: Record<string, AgentStepView[]>;
   sharedRevision: number;
   snapshotRefreshSeq: number;
@@ -23,6 +24,7 @@ export interface SessionStoreState {
 export const INITIAL_STORE_STATE: SessionStoreState = {
   snapshot: null,
   liveOutputByAgent: {},
+  liveOutputCmdIdByAgent: {},
   transcriptsByAgent: {},
   sharedRevision: 0,
   snapshotRefreshSeq: 0,
@@ -84,6 +86,30 @@ function upsertStep(list: AgentStepView[], next: AgentStepView): AgentStepView[]
   const copy = [...list, next];
   copy.sort((a, b) => a.id - b.id);
   return copy;
+}
+
+function mergeStepLists(
+  existing: AgentStepView[],
+  incoming: AgentStepView[],
+): AgentStepView[] {
+  if (incoming.length === 0) return existing;
+  let merged = existing;
+  for (const step of incoming) {
+    merged = upsertStep(merged, step);
+  }
+  return merged;
+}
+
+function mergeDMLists(
+  existing: DirectMessageView[],
+  incoming: DirectMessageView[],
+): DirectMessageView[] {
+  if (incoming.length === 0) return existing;
+  let merged = existing;
+  for (const dm of incoming) {
+    merged = upsertDM(merged, dm);
+  }
+  return merged;
 }
 
 function upsertSharedFileFromVersion(
@@ -191,23 +217,49 @@ export function applySnapshot(
   snapshot: SessionSnapshot,
 ): SessionStoreState {
   const nextLiveOutput: Record<string, string> = { ...prev.liveOutputByAgent };
+  const nextLiveCmdId: Record<string, string> = {
+    ...prev.liveOutputCmdIdByAgent,
+  };
+  let nextTranscripts = prev.transcriptsByAgent;
+
   for (const agent of snapshot.agents) {
     if (agent.state !== "working" || !agent.current_activity_cmd) {
       delete nextLiveOutput[agent.name];
+      delete nextLiveCmdId[agent.name];
     } else {
-      // Seed live output from running step preview if present and buffer empty
+      // Seed live output from running step preview if present and buffer empty or command changed
       const runningStep = agent.recent_steps.find(
         (s) => s.step_kind === "command" && s.ended_at === null,
       );
-      if (runningStep?.output_preview && !nextLiveOutput[agent.name]) {
-        nextLiveOutput[agent.name] = runningStep.output_preview;
+      if (runningStep) {
+        const prevCmdId = nextLiveCmdId[agent.name];
+        if (runningStep.cmd_id && prevCmdId && prevCmdId !== runningStep.cmd_id) {
+          nextLiveOutput[agent.name] = runningStep.output_preview || "";
+        } else if (runningStep.output_preview && !nextLiveOutput[agent.name]) {
+          nextLiveOutput[agent.name] = runningStep.output_preview;
+        }
+        if (runningStep.cmd_id) {
+          nextLiveCmdId[agent.name] = runningStep.cmd_id;
+        }
       }
+    }
+
+    if (nextTranscripts[agent.name] && agent.recent_steps.length > 0) {
+      nextTranscripts = {
+        ...nextTranscripts,
+        [agent.name]: mergeStepLists(
+          nextTranscripts[agent.name],
+          agent.recent_steps,
+        ),
+      };
     }
   }
   return {
     ...prev,
     snapshot,
     liveOutputByAgent: nextLiveOutput,
+    liveOutputCmdIdByAgent: nextLiveCmdId,
+    transcriptsByAgent: nextTranscripts,
     sharedRevision: prev.sharedRevision + 1,
   };
 }
@@ -218,16 +270,41 @@ export function applyAgentUpdate(
 ): SessionStoreState {
   if (!prev.snapshot) return prev;
   const agents = prev.snapshot.agents.map((a) =>
-    a.name === agent.name ? agent : a,
+    a.name === agent.name
+      ? {
+          ...a,
+          ...agent,
+          spend: agent.spend ? { ...a.spend, ...agent.spend } : a.spend,
+          // Never erase already-loaded steps/DMs when receiving slim agent_state updates.
+          recent_steps: mergeStepLists(a.recent_steps, agent.recent_steps),
+          direct_messages: mergeDMLists(
+            a.direct_messages,
+            agent.direct_messages,
+          ),
+        }
+      : a,
   );
   const nextLive = { ...prev.liveOutputByAgent };
+  const nextLiveCmdId = { ...prev.liveOutputCmdIdByAgent };
   if (agent.state !== "working" || !agent.current_activity_cmd) {
     delete nextLive[agent.name];
+    delete nextLiveCmdId[agent.name];
   }
+  const existingTranscript = prev.transcriptsByAgent[agent.name];
+  const nextTranscripts =
+    existingTranscript && agent.recent_steps.length > 0
+      ? {
+          ...prev.transcriptsByAgent,
+          [agent.name]: mergeStepLists(existingTranscript, agent.recent_steps),
+        }
+      : prev.transcriptsByAgent;
+
   return {
     ...prev,
     snapshot: { ...prev.snapshot, agents },
     liveOutputByAgent: nextLive,
+    liveOutputCmdIdByAgent: nextLiveCmdId,
+    transcriptsByAgent: nextTranscripts,
   };
 }
 
@@ -565,14 +642,25 @@ export function applySSEDelta(
     });
 
     const nextLive = { ...state.liveOutputByAgent };
+    const nextLiveCmdId = { ...state.liveOutputCmdIdByAgent };
     if (step.step_kind === "command") {
       if (step.ended_at === null) {
+        const prevCmdId = nextLiveCmdId[step.agent_name];
+        const switchedCmd = Boolean(
+          step.cmd_id && prevCmdId && prevCmdId !== step.cmd_id,
+        );
         nextLive[step.agent_name] = clipTail(
-          step.output_preview || nextLive[step.agent_name] || "",
+          switchedCmd
+            ? step.output_preview || ""
+            : step.output_preview || nextLive[step.agent_name] || "",
           MAX_LIVE_OUTPUT_CHARS,
         );
+        if (step.cmd_id) {
+          nextLiveCmdId[step.agent_name] = step.cmd_id;
+        }
       } else {
         delete nextLive[step.agent_name];
+        delete nextLiveCmdId[step.agent_name];
       }
     }
 
@@ -589,13 +677,14 @@ export function applySSEDelta(
         ...state,
         snapshot: { ...baseSnap, agents },
         liveOutputByAgent: nextLive,
+        liveOutputCmdIdByAgent: nextLiveCmdId,
         transcriptsByAgent: nextTranscripts,
       },
       needsSnapshotRefresh: false,
     };
   }
 
-  // Partial agent update (state, activity, stdout chunk, wake, failure, restart)
+  // Partial / slim agent update (state, activity, live command_output, wake, failure, restart)
   const agentName =
     typeof inner.agent_name === "string"
       ? inner.agent_name
@@ -607,6 +696,8 @@ export function applySSEDelta(
     const target = baseSnap.agents.find((a) => a.name === agentName);
     if (target) {
       const nextLive = { ...state.liveOutputByAgent };
+      const nextLiveCmdId = { ...state.liveOutputCmdIdByAgent };
+      const cmdId = typeof inner.cmd_id === "string" ? inner.cmd_id : null;
       const chunk =
         typeof inner.chunk === "string"
           ? inner.chunk
@@ -617,21 +708,86 @@ export function applySSEDelta(
               : null;
       const previewReplace =
         typeof inner.output_preview === "string" ? inner.output_preview : null;
+      const outputTruncated =
+        typeof inner.output_truncated === "boolean"
+          ? inner.output_truncated
+          : undefined;
 
       if (eventType === "command_start") {
         nextLive[agentName] = "";
+        if (cmdId) nextLiveCmdId[agentName] = cmdId;
       } else if (previewReplace !== null) {
         nextLive[agentName] = clipTail(previewReplace, MAX_LIVE_OUTPUT_CHARS);
+        if (cmdId) nextLiveCmdId[agentName] = cmdId;
       } else if (chunk !== null) {
+        const switchedCmd = Boolean(
+          cmdId && nextLiveCmdId[agentName] && nextLiveCmdId[agentName] !== cmdId,
+        );
         nextLive[agentName] = clipTail(
-          (nextLive[agentName] ?? "") + chunk,
+          (switchedCmd ? "" : nextLive[agentName] ?? "") + chunk,
           MAX_LIVE_OUTPUT_CHARS,
         );
+        if (cmdId) nextLiveCmdId[agentName] = cmdId;
       }
 
       const publicState = toPublicState(inner.state);
+      const spendPatch = asRecord(inner.spend) as Partial<SpendTotals> | null;
+      let nextRecentSteps = target.recent_steps;
+      let nextTranscripts = state.transcriptsByAgent;
+
+      // Keep running command step preview synchronized with live command_output frames
+      if (
+        (eventType === "command_output" || eventType === "stdout") &&
+        cmdId &&
+        nextLive[agentName] !== undefined
+      ) {
+        const livePreview = nextLive[agentName];
+        const patchRunningStep = (list: AgentStepView[]) =>
+          list.map((s) =>
+            s.cmd_id === cmdId && s.ended_at === null
+              ? {
+                  ...s,
+                  output_preview: livePreview,
+                  ...(outputTruncated !== undefined
+                    ? { output_truncated: outputTruncated }
+                    : {}),
+                }
+              : s,
+          );
+        nextRecentSteps = patchRunningStep(target.recent_steps);
+        if (nextTranscripts[agentName]) {
+          nextTranscripts = {
+            ...nextTranscripts,
+            [agentName]: patchRunningStep(nextTranscripts[agentName]),
+          };
+        }
+      }
+
       const patched: AgentView = {
         ...target,
+        recent_steps: nextRecentSteps,
+        ...(typeof inner.display_name === "string"
+          ? { display_name: inner.display_name }
+          : {}),
+        ...(typeof inner.model_alias === "string"
+          ? { model_alias: inner.model_alias }
+          : {}),
+        ...(typeof inner.provider_route === "string"
+          ? { provider_route: inner.provider_route as AgentView["provider_route"] }
+          : {}),
+        ...(typeof inner.freehand_provider === "string"
+          ? {
+              freehand_provider:
+                inner.freehand_provider as AgentView["freehand_provider"],
+            }
+          : {}),
+        ...(typeof inner.model_id === "string"
+          ? { model_id: inner.model_id }
+          : {}),
+        ...(typeof inner.reasoning_effort === "string"
+          ? { reasoning_effort: inner.reasoning_effort }
+          : {}),
+        ...(spendPatch ? { spend: { ...target.spend, ...spendPatch } } : {}),
         ...(publicState ? { state: publicState } : {}),
         ...(typeof inner.internal_state === "string"
           ? {
@@ -695,13 +851,18 @@ export function applySSEDelta(
           : {}),
       };
 
-      if (eventType === "command_end" || patched.state !== "working") {
+      if (
+        eventType === "command_end" ||
+        patched.state !== "working" ||
+        inner.current_activity_cmd === null
+      ) {
         if (eventType === "command_end") {
           patched.current_activity_desc = null;
           patched.current_activity_cmd = null;
           patched.current_activity_started_at = null;
         }
         delete nextLive[agentName];
+        delete nextLiveCmdId[agentName];
       }
 
       const agents = baseSnap.agents.map((a) =>
@@ -712,6 +873,8 @@ export function applySSEDelta(
           ...state,
           snapshot: { ...baseSnap, agents },
           liveOutputByAgent: nextLive,
+          liveOutputCmdIdByAgent: nextLiveCmdId,
+          transcriptsByAgent: nextTranscripts,
         },
         needsSnapshotRefresh:
           eventType === "command_end" ||

@@ -246,6 +246,8 @@ def _build_server_run_command(
         "-e",
         f"BOARD_NETWORK_MODE={network_mode}",
         "-e",
+        f"BOARD_PUBLIC_PORT={cfg.server_port}",
+        "-e",
         f"BOARD_VAULT_SOCKET={DEFAULT_VAULT_SOCKET}",
     ]
     if problem_filename:
@@ -279,6 +281,46 @@ def _build_sentinel_commands(
     return [write_cmd, verify_cmd, cleanup_cmd]
 
 
+def _build_session_banner_command(session_id: str, session_dir_str: str) -> str:
+    """Emit a single-line command that prints the session id and host session folder."""
+    return shlex.join(["printf", "Session: %s\\nFolder: %s\\n", session_id, session_dir_str])
+
+
+def _build_open_browser_command(
+    server_ctr: str,
+    *,
+    wait_ready: bool = False,
+) -> str:
+    """Emit a single-line POSIX command that mints a page link, prints it, and opens the browser."""
+    exec_open = shlex.join(["docker", "exec", server_ctr, "board-harness-cli", "open"])
+    port_cmd = shlex.join(["docker", "port", server_ctr, f"{INTERNAL_SERVER_PORT}/tcp"])
+    if wait_ready:
+        warn_msg = "warning: web UI link not ready yet; run board-harness open once ready"
+        return (
+            f'_bh_i=0 ; _bh_url="" ; '
+            f'while [ $_bh_i -lt 20 ] ; do '
+            f'_bh_url=$({exec_open} 2>/dev/null) && [ -n "$_bh_url" ] && break ; '
+            f'_bh_i=$((_bh_i + 1)) ; sleep 0.25 ; '
+            f'done ; '
+            f'if [ -n "$_bh_url" ] ; then '
+            f'_bh_hp=$({port_cmd} 2>/dev/null | head -n 1 | awk -F: \'{{print $NF}}\') ; '
+            f'case "$_bh_hp" in ""|*[!0-9]*) ;; *) _bh_rest="${{_bh_url#*://}}" ; '
+            f'_bh_url="http://localhost:${{_bh_hp}}/${{_bh_rest#*/}}" ;; esac ; '
+            f'printf \'URL: %s\\n\' "$_bh_url" ; '
+            f'if [ "${{BOARD_HARNESS_NO_OPEN:-0}}" != "1" ] ; then '
+            f'open "$_bh_url" >/dev/null 2>&1 || true ; fi ; '
+            f'else printf \'%s\\n\' {shlex.quote(warn_msg)} >&2 ; fi'
+        )
+    return (
+        f'_bh_url=$({exec_open}) && [ -n "$_bh_url" ] && '
+        f'_bh_hp=$({port_cmd} 2>/dev/null | head -n 1 | awk -F: \'{{print $NF}}\') && '
+        f'case "$_bh_hp" in ""|*[!0-9]*) ;; *) _bh_rest="${{_bh_url#*://}}"; '
+        f'_bh_url="http://localhost:${{_bh_hp}}/${{_bh_rest#*/}}" ;; esac && '
+        f'printf \'%s\\n\' "$_bh_url" && '
+        f'if [ "${{BOARD_HARNESS_NO_OPEN:-0}}" != "1" ]; then open "$_bh_url"; fi'
+    )
+
+
 def plan_start(
     *,
     session_dir: Path | str | None = None,
@@ -292,6 +334,7 @@ def plan_start(
     live_server_containers: Sequence[str] = (),
     config: HarnessConfig | None = None,
     rng: random.Random | None = None,
+    open_browser: bool = True,
 ) -> LauncherPlan:
     """Plan a full session start (pure: never mutates disk or invokes Docker)."""
     cfg = config or HarnessConfig()
@@ -504,6 +547,11 @@ def plan_start(
     for name in agent_names:
         commands.append(shlex.join(["docker", "start", agent_container_name(sid, name)]))
 
+    # 10. Report session location and (unless opted out) open the web UI.
+    commands.append(_build_session_banner_command(sid, session_dir_str))
+    if open_browser:
+        commands.append(_build_open_browser_command(server_ctr, wait_ready=True))
+
     return LauncherPlan(
         action="start",
         session_id=sid,
@@ -521,6 +569,7 @@ def plan_resume(
     live_server_containers: Sequence[str] = (),
     config: HarnessConfig | None = None,
     host_session_dir: Path | str | None = None,
+    open_browser: bool = True,
 ) -> LauncherPlan:
     """Plan resuming a stopped session without recreating existing agent containers."""
     cfg = config or HarnessConfig()
@@ -596,6 +645,11 @@ def plan_resume(
     # 4. Start existing agent containers (preserving installed packages & transcripts).
     for agent in record.agents:
         commands.append(shlex.join(["docker", "start", agent_container_name(sid, agent.name)]))
+
+    # 5. Report session location and (unless opted out) open the web UI.
+    commands.append(_build_session_banner_command(sid, session_dir_str))
+    if open_browser:
+        commands.append(_build_open_browser_command(server_ctr, wait_ready=True))
 
     return LauncherPlan(
         action="resume",
@@ -679,15 +733,7 @@ def plan_open(
     session_dir_str = _normalize_session_dir_str(session_dir)
     server_ctr = server_container_name(sid)
 
-    exec_open = shlex.join(["docker", "exec", server_ctr, "board-harness-cli", "open"])
-    port_cmd = shlex.join(["docker", "port", server_ctr, f"{INTERNAL_SERVER_PORT}/tcp"])
-    cmd = (
-        f'_bh_url=$({exec_open}) && [ -n "$_bh_url" ] && '
-        f'_bh_hp=$({port_cmd} 2>/dev/null | head -n 1 | awk -F: \'{{print $NF}}\') && '
-        f'case "$_bh_hp" in ""|*[!0-9]*) ;; *) _bh_rest="${{_bh_url#*://}}"; '
-        f'_bh_url="http://localhost:${{_bh_hp}}/${{_bh_rest#*/}}" ;; esac && '
-        f'open "$_bh_url"'
-    )
+    cmd = _build_open_browser_command(server_ctr, wait_ready=False)
 
     return LauncherPlan(
         action="open",
@@ -744,6 +790,12 @@ def _build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="board-harness-helper")
     parser.add_argument("--config", type=Path, default=None, help="Path to config.toml")
     parser.add_argument("--json", action="store_true", dest="as_json", help="Emit full LauncherPlan JSON")
+    parser.add_argument(
+        "--meta-header",
+        action="store_true",
+        dest="meta_header",
+        help="Emit #BH_META_* session metadata lines before commands",
+    )
     sub = parser.add_subparsers(dest="action", required=True)
 
     p_start = sub.add_parser("start")
@@ -756,12 +808,14 @@ def _build_arg_parser() -> argparse.ArgumentParser:
     p_start.add_argument("--file", action="append", dest="starting_files", default=[])
     p_start.add_argument("--present-key-env", action="append", dest="present_key_envs", default=[])
     p_start.add_argument("--live-server", action="append", dest="live_servers", default=[])
+    p_start.add_argument("--no-open", action="store_true", dest="no_open", default=False)
 
     p_resume = sub.add_parser("resume")
     p_resume.add_argument("session_dir")
     p_resume.add_argument("--host-session-dir", default=None)
     p_resume.add_argument("--present-key-env", action="append", dest="present_key_envs", default=[])
     p_resume.add_argument("--live-server", action="append", dest="live_servers", default=[])
+    p_resume.add_argument("--no-open", action="store_true", dest="no_open", default=False)
 
     p_stop = sub.add_parser("stop")
     p_stop.add_argument("session_dir")
@@ -810,6 +864,7 @@ def main(argv: list[str] | None = None) -> int:
                 env=_presence_env(args.present_key_envs),
                 live_server_containers=args.live_servers,
                 config=cfg,
+                open_browser=not args.no_open,
             )
         elif args.action == "resume":
             plan = plan_resume(
@@ -818,6 +873,7 @@ def main(argv: list[str] | None = None) -> int:
                 live_server_containers=args.live_servers,
                 config=cfg,
                 host_session_dir=args.host_session_dir,
+                open_browser=not args.no_open,
             )
         elif args.action == "stop":
             plan = plan_stop(session_dir=args.session_dir, config=cfg)
@@ -841,6 +897,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.as_json:
         sys.stdout.write(plan.model_dump_json() + "\n")
     else:
+        if args.meta_header:
+            if "\n" not in plan.session_id and "\r" not in plan.session_id:
+                sys.stdout.write(f"#BH_META_SID {plan.session_id}\n")
+            if "\n" not in plan.session_dir and "\r" not in plan.session_dir:
+                sys.stdout.write(f"#BH_META_DIR {plan.session_dir}\n")
         for cmd in plan.commands:
             sys.stdout.write(cmd + "\n")
     return 0

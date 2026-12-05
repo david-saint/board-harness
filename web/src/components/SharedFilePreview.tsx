@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type {
+  NetworkMode,
   SharedDiffHunk,
   SharedDiffView,
   SharedFileContentView,
@@ -20,6 +21,7 @@ interface SharedFilePreviewProps {
   content: SharedFileContentView | null;
   diff: SharedDiffView | null;
   mode: "read" | "diff";
+  networkMode: NetworkMode;
   loading: boolean;
   error: string | null;
   isFocus?: boolean;
@@ -56,12 +58,18 @@ function renderUnifiedDiffLines(unified: string) {
   });
 }
 
-function renderHunkBody(text: string, markdown: boolean) {
+function renderHunkBody(
+  text: string,
+  markdown: boolean,
+  allowRemoteImages: boolean,
+) {
   if (markdown) {
     return (
       <div
         className="md-content"
-        dangerouslySetInnerHTML={{ __html: renderSafeMarkdown(text) }}
+        dangerouslySetInnerHTML={{
+          __html: renderSafeMarkdown(text, { allowRemoteImages }),
+        }}
       />
     );
   }
@@ -103,10 +111,12 @@ export function SharedFilePreview({
   content,
   diff,
   mode,
+  networkMode,
   loading,
   error,
   isFocus = false,
 }: SharedFilePreviewProps) {
+  const allowRemoteImages = networkMode === "open";
   const [expandedUnchanged, setExpandedUnchanged] = useState<Set<string>>(
     () => new Set(),
   );
@@ -277,7 +287,7 @@ export function SharedFilePreview({
                 ) {
                   return (
                     <div key={group.key} style={{ opacity: 0.78 }}>
-                      {renderHunkBody(group.hunks[0].text, markdown)}
+                      {renderHunkBody(group.hunks[0].text, markdown, allowRemoteImages)}
                     </div>
                   );
                 }
@@ -303,7 +313,7 @@ export function SharedFilePreview({
                     {isExpanded &&
                       group.hunks.map((h, idx) => (
                         <div key={idx} style={{ color: "var(--ink3)" }}>
-                          {renderHunkBody(h.text, markdown)}
+                          {renderHunkBody(h.text, markdown, allowRemoteImages)}
                         </div>
                       ))}
                   </div>
@@ -322,7 +332,7 @@ export function SharedFilePreview({
                         matchedDiff.ambiguous,
                       )}
                     </p>
-                    {renderHunkBody(hunk.text, markdown)}
+                    {renderHunkBody(hunk.text, markdown, allowRemoteImages)}
                   </section>
                 );
               }
@@ -338,7 +348,7 @@ export function SharedFilePreview({
                         matchedDiff.ambiguous,
                       )}
                     </p>
-                    {renderHunkBody(hunk.text, markdown)}
+                    {renderHunkBody(hunk.text, markdown, allowRemoteImages)}
                   </section>
                 );
               }
@@ -380,7 +390,9 @@ export function SharedFilePreview({
       {markdown ? (
         <div
           className="md-content"
-          dangerouslySetInnerHTML={{ __html: renderSafeMarkdown(bodyText) }}
+          dangerouslySetInnerHTML={{
+            __html: renderSafeMarkdown(bodyText, { allowRemoteImages }),
+          }}
         />
       ) : isDiffPath(file.path) ? (
         <pre className="mono code-preview-pre">

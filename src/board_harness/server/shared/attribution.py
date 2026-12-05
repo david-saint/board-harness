@@ -155,6 +155,15 @@ class SharedFolderService:
             created_at=now,
         )
 
+    def _has_overlapping_active_command(self, agent_name: str, end_mono: float) -> bool:
+        """Return True if any peer agent currently has an active command overlapping ``end_mono``."""
+        for (other_agent, _other_cmd), other_start in self._active_commands.items():
+            if other_agent == agent_name:
+                continue
+            if other_start <= end_mono:
+                return True
+        return False
+
     def _overlapping_prior_seqs(
         self, agent_name: str, start_mono: float, end_mono: float, path: str
     ) -> list[int]:
@@ -168,23 +177,56 @@ class SharedFolderService:
                 seqs.extend(rec.path_seqs[path])
         return seqs
 
+    def _mark_evicted_overlaps_ambiguous(
+        self, evicted: list[tuple[str, float]]
+    ) -> None:
+        """Retroactively mark overlapping completed-command events ambiguous when an active command is aborted."""
+        if not evicted or not self._completed_commands:
+            return
+        retroactive_seqs: set[int] = set()
+        for evicted_agent, evicted_start in evicted:
+            for rec in self._completed_commands:
+                if rec.agent_name == evicted_agent:
+                    continue
+                if _intervals_overlap(evicted_start, float("inf"), rec.start_mono, rec.end_mono):
+                    for seqs in rec.path_seqs.values():
+                        retroactive_seqs.update(seqs)
+        if not retroactive_seqs:
+            return
+        placeholders = ", ".join("?" for _ in retroactive_seqs)
+        with self.db.transaction() as conn:
+            conn.execute(
+                f"UPDATE shared_events SET ambiguous = 1 WHERE seq IN ({placeholders})",
+                tuple(retroactive_seqs),
+            )
+
     def command_started(self, agent_name: str, cmd_id: str, started_mono: float) -> None:
         with self._lock:
             # Prune any orphaned prior command keys for this agent (one foreground command at a time).
             stale = [k for k in self._active_commands if k[0] == agent_name and k[1] != cmd_id]
+            evicted: list[tuple[str, float]] = []
             for k in stale:
-                self._active_commands.pop(k, None)
+                prev_start = self._active_commands.pop(k)
+                evicted.append((k[0], prev_start))
             self._active_commands[(agent_name, cmd_id)] = float(started_mono)
+            if evicted:
+                self._mark_evicted_overlaps_ambiguous(evicted)
 
     def clear_active_commands(self, agent_name: str | None = None) -> None:
         """Evict leaked active-command intervals (for one agent on crash/turn-end, or all on resume)."""
         with self._lock:
+            evicted: list[tuple[str, float]] = []
             if agent_name is None:
+                for (ag, _cid), start_mono in list(self._active_commands.items()):
+                    evicted.append((ag, start_mono))
                 self._active_commands.clear()
-                return
-            stale = [k for k in self._active_commands if k[0] == agent_name]
-            for k in stale:
-                self._active_commands.pop(k, None)
+            else:
+                stale = [k for k in self._active_commands if k[0] == agent_name]
+                for k in stale:
+                    start_mono = self._active_commands.pop(k)
+                    evicted.append((k[0], start_mono))
+            if evicted:
+                self._mark_evicted_overlaps_ambiguous(evicted)
 
     def command_finished(
         self,
@@ -199,6 +241,7 @@ class SharedFolderService:
             start_mono = self._active_commands.pop((agent_name, cmd_id), end_mono)
             if start_mono > end_mono:
                 start_mono = end_mono
+            has_active_overlap = self._has_overlapping_active_command(agent_name, end_mono)
 
             clean_deleted: list[str] = []
             seen_del: set[str] = set()
@@ -234,6 +277,14 @@ class SharedFolderService:
                 retroactive_seqs: set[int] = set()
 
                 for rel in clean_deleted:
+                    # Guard against files that grew beyond max_file_bytes (still exist on disk, not deleted).
+                    stat_check = safe_stat_entry(self.shared_root, rel)
+                    if (
+                        stat_check is not None
+                        and not stat_check.is_symlink
+                        and stat_check.size > self.max_file_bytes
+                    ):
+                        continue
                     latest = self._latest_row_for_path(conn, rel)
                     if latest is None or latest["event_type"] == "deleted":
                         retroactive_seqs.update(
@@ -245,7 +296,7 @@ class SharedFolderService:
                         deleted_by_sha.setdefault(str(prior_sha), []).append(rel)
 
                     overlaps = self._overlapping_prior_seqs(agent_name, start_mono, end_mono, rel)
-                    is_ambig = bool(overlaps)
+                    is_ambig = has_active_overlap or bool(overlaps)
                     retroactive_seqs.update(overlaps)
 
                     ver = self._insert_event(
@@ -287,7 +338,7 @@ class SharedFolderService:
                             continue
 
                         overlaps = self._overlapping_prior_seqs(agent_name, start_mono, end_mono, rel)
-                        is_ambig = bool(overlaps)
+                        is_ambig = has_active_overlap or bool(overlaps)
                         retroactive_seqs.update(overlaps)
 
                         ev_type: SharedEventType = "created" if is_new_or_deleted else "modified"
@@ -337,7 +388,7 @@ class SharedFolderService:
                             summary = ev_type
 
                         overlaps = self._overlapping_prior_seqs(agent_name, start_mono, end_mono, rel)
-                        is_ambig = bool(overlaps)
+                        is_ambig = has_active_overlap or bool(overlaps)
                         retroactive_seqs.update(overlaps)
 
                         ver = self._insert_event(

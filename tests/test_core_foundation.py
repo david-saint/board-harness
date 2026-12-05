@@ -81,6 +81,35 @@ def test_scrubber_redacts_proxy_and_bare_tokens() -> None:
     assert tok not in scrubber.scrub(raw)
 
 
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("http://server:8000/proxy/tok123", "http://server:8000/proxy/[REDACTED]"),
+        ("http://server:8000/proxy/tok123/v1/messages", "http://server:8000/proxy/[REDACTED]/v1/messages"),
+        ("http://server:8000/proxy/tok123?beta=1", "http://server:8000/proxy/[REDACTED]?beta=1"),
+        ("http://server:8000/proxy/tok123#frag", "http://server:8000/proxy/[REDACTED]#frag"),
+        ("failed at http://server:8000/proxy/tok123 timeout", "failed at http://server:8000/proxy/[REDACTED] timeout"),
+        ('{"api_base": "http://server:8000/proxy/tok123"}', '{"api_base": "http://server:8000/proxy/[REDACTED]"}'),
+        ("api_base='http://server:8000/proxy/tok123', ok", "api_base='http://server:8000/proxy/[REDACTED]', ok"),
+        ("see `http://server:8000/proxy/tok123` now", "see `http://server:8000/proxy/[REDACTED]` now"),
+        ("(/proxy/tok123) and [/proxy/tok456];", "(/proxy/[REDACTED]) and [/proxy/[REDACTED]];"),
+        ("line1 /proxy/tok123\nline2 /proxy/tok456", "line1 /proxy/[REDACTED]\nline2 /proxy/[REDACTED]"),
+    ],
+)
+def test_scrub_tokens_redacts_common_boundaries_and_is_idempotent(
+    raw: str, expected: str
+) -> None:
+    once = scrub_tokens(raw)
+    assert once == expected
+    assert "tok123" not in once
+    assert "tok456" not in once
+    # Idempotent on repeated scrubbing
+    assert scrub_tokens(once) == once
+    scrubber = TokenScrubber(["tok123", "tok456"])
+    assert scrubber.scrub(raw) == expected
+    assert scrubber.scrub(once) == once
+
+
 def test_database_pragmas_and_schema(tmp_db: Database) -> None:
     pragmas = tmp_db.pragma_values()
     assert pragmas["journal_mode"] == "delete"

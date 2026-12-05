@@ -1,11 +1,13 @@
 """Harness configuration model and loader."""
 from __future__ import annotations
 
+import math
 import os
 import tomllib
 from pathlib import Path
+from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 DEFAULT_IGNORED_DIRS: tuple[str, ...] = (
     ".git",
@@ -19,7 +21,7 @@ DEFAULT_IGNORED_DIRS: tuple[str, ...] = (
 
 
 class HarnessConfig(BaseModel):
-    sessions_base_dir: Path = Field(default_factory=lambda: Path.home() / "board-harness-sessions")
+    sessions_base_dir: Path = Field(default_factory=Path.home)
     spend_alert_step_usd: float = Field(default=5.0, gt=0)
     max_shared_file_bytes: int = Field(default=5 * 1024 * 1024, gt=0)
     ignored_dirs: tuple[str, ...] = DEFAULT_IGNORED_DIRS
@@ -33,6 +35,27 @@ class HarnessConfig(BaseModel):
     server_port: int = Field(default=0, ge=0, le=65535)
     server_image: str = "board-harness-server:latest"
     agent_image: str = "board-harness-agent:latest"
+
+    @field_validator("cpus", mode="before")
+    @classmethod
+    def _coerce_cpus(cls, value: Any) -> str:
+        if isinstance(value, bool):
+            raise ValueError("cpus must be a positive number or numeric string, not bool")
+        if isinstance(value, (int, float)):
+            num = float(value)
+            if not math.isfinite(num) or num <= 0:
+                raise ValueError("cpus must be a finite positive number")
+            return str(value)
+        if isinstance(value, str):
+            text = value.strip()
+            try:
+                num = float(text)
+            except ValueError as exc:
+                raise ValueError(f"cpus must be a positive number, got {value!r}") from exc
+            if not math.isfinite(num) or num <= 0:
+                raise ValueError(f"cpus must be a finite positive number, got {value!r}")
+            return text
+        raise ValueError(f"cpus must be a positive number or numeric string, got {type(value).__name__}")
 
 
 def default_config_path() -> Path:

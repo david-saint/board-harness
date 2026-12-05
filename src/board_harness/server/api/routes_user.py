@@ -27,7 +27,9 @@ from board_harness.server.shared.attribution import SharedFolderService
 from board_harness.server.state.engine import (
     AgentFailedError,
     AgentNotFoundError,
+    InvalidAgentStateError,
     SessionEngine,
+    SessionPausedError,
 )
 
 
@@ -62,9 +64,10 @@ def build_user_router(
         return {"ok": True}
 
     @router.post("/auth/exchange")
-    def auth_exchange(req: _ExchangeRequest, response: Response) -> dict[str, bool]:
+    def auth_exchange(req: _ExchangeRequest, request: Request, response: Response) -> dict[str, bool]:
         if not req.nonce or not auth.exchange_nonce(req.nonce):
             raise HTTPException(status_code=401, detail="Invalid or already-used nonce.")
+        auth.pin_host_from_header(request.headers.get("host"))
         response.set_cookie(
             key=SESSION_COOKIE_NAME,
             value=auth.session_secret,
@@ -89,14 +92,26 @@ def build_user_router(
 
     @router.get("/snapshot", response_model=SessionSnapshot, dependencies=[Depends(require_user)])
     def get_snapshot() -> SessionSnapshot:
+        # Capture the SSE cursor before reading snapshot state so any event emitted
+        # concurrently during snapshot assembly is replayed on SSE connect instead of lost.
+        cursor_before = sse.last_event_id()
         snap = engine.get_snapshot()
+        if snap.last_event_id > cursor_before:
+            snap = snap.model_copy(update={"last_event_id": cursor_before})
         return SessionSnapshot.model_validate(_scrub_obj(snap.model_dump(mode="python")))
 
     @router.get("/events", dependencies=[Depends(require_user)])
-    async def get_events(request: Request) -> StreamingResponse:
-        last_event_id = request.headers.get("last-event-id")
+    async def get_events(
+        request: Request,
+        last_event_id: str | None = Query(default=None),
+    ) -> StreamingResponse:
+        # Header takes precedence (native EventSource automatic reconnects), falling back
+        # to the query cursor for initial snapshot -> live SSE handoff.
+        cursor = request.headers.get("last-event-id")
+        if cursor is None or cursor == "":
+            cursor = last_event_id
         return StreamingResponse(
-            sse.subscribe(last_event_id),
+            sse.subscribe(cursor),
             media_type="text/event-stream",
             headers={
                 "Cache-Control": "no-cache",
@@ -131,7 +146,7 @@ def build_user_router(
             return engine.send_dm_from_user(name, req.body)
         except AgentNotFoundError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
-        except AgentFailedError as exc:
+        except (AgentFailedError, SessionPausedError, InvalidAgentStateError) as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -178,7 +193,10 @@ def build_user_router(
                     f"Run `board-harness restart {name}` from your terminal to restart it."
                 ),
             )
-        return engine.restart_agent(name, container_alive=True)
+        try:
+            return engine.restart_agent(name, container_alive=True)
+        except InvalidAgentStateError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
 
     @router.get(
         "/agents/{name}/transcript",
@@ -223,6 +241,8 @@ def build_user_router(
     @router.post("/session/stop", dependencies=[Depends(require_user)])
     def stop_session() -> dict[str, bool]:
         engine.request_stop()
+        sse.publish("session_stopping", {"stopping": True})
+        sse.close()
         if on_stop is not None:
             on_stop()
         return {"stopping": True}

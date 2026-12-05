@@ -1,18 +1,19 @@
 """Streaming model proxy forwarder with key injection, usage tapping, and secret scrubbing."""
 from __future__ import annotations
 
+import contextlib
 import copy
 import json
 import logging
 import re
-from collections.abc import AsyncIterator, Iterable
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Iterable
 from typing import Any
 
 import anyio
 import httpx
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
-from starlette.background import BackgroundTask
+from starlette.types import Receive, Scope, Send
 
 from board_harness.core.catalog import ProviderRoute
 from board_harness.core.db import Database
@@ -310,6 +311,31 @@ def _error_type_for_status(status_code: int) -> str:
     return "proxy_error"
 
 
+class _FinalizingStreamingResponse(StreamingResponse):
+    """StreamingResponse that guarantees shielded finalization on disconnect or cancellation."""
+
+    def __init__(
+        self,
+        content: AsyncIterator[bytes],
+        *,
+        on_finalize: Callable[[], Awaitable[None]],
+        status_code: int = 200,
+        headers: dict[str, str] | None = None,
+    ) -> None:
+        super().__init__(content, status_code=status_code, headers=headers)
+        self._on_finalize = on_finalize
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            with anyio.CancelScope(shield=True):
+                if isinstance(self.body_iterator, AsyncGenerator):
+                    with contextlib.suppress(BaseException):
+                        await self.body_iterator.aclose()
+                await self._on_finalize()
+
+
 class ModelProxy:
     """FastAPI model proxy performing auth gating, Closed-mode scrubbing, key injection, and metering."""
 
@@ -423,7 +449,8 @@ class ModelProxy:
                     logger.warning("Upstream error-body read error for %s: %s", auth.agent_name, safe_msg)
                     return self._json_error(502, f"Upstream provider read error: {safe_msg}")
                 finally:
-                    await upstream_resp.aclose()
+                    with anyio.CancelScope(shield=True):
+                        await upstream_resp.aclose()
 
                 scrubbed_err = self._scrub_bytes(raw_err, secrets)
                 return Response(
@@ -447,7 +474,8 @@ class ModelProxy:
                     logger.warning("Upstream response read error for %s: %s", auth.agent_name, safe_msg)
                     return self._json_error(502, f"Upstream provider read error: {safe_msg}")
                 finally:
-                    await upstream_resp.aclose()
+                    with anyio.CancelScope(shield=True):
+                        await upstream_resp.aclose()
 
                 tracker = _UsageTracker(
                     agent_name=auth.agent_name,
@@ -503,17 +531,15 @@ class ModelProxy:
             if finalized:
                 return
             finalized = True
-            try:
-                with anyio.CancelScope(shield=True):
+            with anyio.CancelScope(shield=True):
+                with contextlib.suppress(BaseException):
                     await upstream_resp.aclose()
-            except BaseException:
-                pass
-            try:
-                tracker.finish_sse()
-                record = tracker.build_record(interrupted=not completed_cleanly)
-                self._usage_sink.record_usage(record)
-            finally:
-                self._gate.release(auth.agent_name)
+                try:
+                    tracker.finish_sse()
+                    record = tracker.build_record(interrupted=not completed_cleanly)
+                    self._usage_sink.record_usage(record)
+                finally:
+                    self._gate.release(auth.agent_name)
 
         async def relay() -> AsyncIterator[bytes]:
             nonlocal completed_cleanly
@@ -534,13 +560,14 @@ class ModelProxy:
                 logger.warning("Upstream stream interrupted for %s: %s", auth.agent_name, safe_msg)
             finally:
                 if not finalized:
-                    await finalize()
+                    with anyio.CancelScope(shield=True):
+                        await finalize()
 
-        return StreamingResponse(
+        return _FinalizingStreamingResponse(
             relay(),
+            on_finalize=finalize,
             status_code=upstream_resp.status_code,
             headers=resp_headers,
-            background=BackgroundTask(finalize),
         )
 
     def _read_network_mode(self) -> NetworkMode:

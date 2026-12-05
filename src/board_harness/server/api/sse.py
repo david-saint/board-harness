@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import threading
 from collections.abc import AsyncIterator
@@ -58,7 +59,24 @@ class SSEBus:
         self._scrubber = scrubber
         self.heartbeat_interval_s = heartbeat_interval_s
         self._lock = threading.RLock()
-        self._subscribers: list[tuple[asyncio.AbstractEventLoop, asyncio.Queue[SSEEvent]]] = []
+        self._closed = False
+        self._subscribers: list[tuple[asyncio.AbstractEventLoop, asyncio.Queue[SSEEvent | None]]] = []
+
+    @property
+    def is_closed(self) -> bool:
+        with self._lock:
+            return self._closed
+
+    def close(self) -> None:
+        """Close all active SSE subscriber streams cleanly (idempotent)."""
+        with self._lock:
+            if self._closed:
+                return
+            self._closed = True
+            subscribers = list(self._subscribers)
+        for loop, queue in subscribers:
+            with contextlib.suppress(RuntimeError):
+                loop.call_soon_threadsafe(queue.put_nowait, None)
 
     def set_scrubber(self, scrubber: TokenScrubber | None) -> None:
         with self._lock:
@@ -90,7 +108,7 @@ class SSEBus:
                 payload_json=payload_json,
                 created_at=now,
             )
-            dead: list[tuple[asyncio.AbstractEventLoop, asyncio.Queue[SSEEvent]]] = []
+            dead: list[tuple[asyncio.AbstractEventLoop, asyncio.Queue[SSEEvent | None]]] = []
             for loop, queue in list(self._subscribers):
                 try:
                     loop.call_soon_threadsafe(queue.put_nowait, event)
@@ -152,10 +170,12 @@ class SSEBus:
         last_event_id: str | None = None,
     ) -> AsyncIterator[str]:
         loop = asyncio.get_running_loop()
-        queue: asyncio.Queue[SSEEvent] = asyncio.Queue()
+        queue: asyncio.Queue[SSEEvent | None] = asyncio.Queue()
         subscriber = (loop, queue)
 
         with self._lock:
+            if self._closed:
+                return
             self._subscribers.append(subscriber)
             resync_required, replay_events, high_water = self._plan_replay(last_event_id)
 
@@ -172,14 +192,20 @@ class SSEBus:
 
             while True:
                 try:
-                    ev = await asyncio.wait_for(queue.get(), timeout=self.heartbeat_interval_s)
+                    next_ev: SSEEvent | None = await asyncio.wait_for(
+                        queue.get(), timeout=self.heartbeat_interval_s
+                    )
                 except TimeoutError:
+                    if self.is_closed:
+                        break
                     yield ": ping\n\n"
                     continue
-                if ev.id <= high_water:
+                if next_ev is None:
+                    break
+                if next_ev.id <= high_water:
                     continue
-                high_water = ev.id
-                yield ev.format_frame()
+                high_water = next_ev.id
+                yield next_ev.format_frame()
         finally:
             with self._lock:
                 if subscriber in self._subscribers:

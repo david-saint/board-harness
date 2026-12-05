@@ -48,6 +48,14 @@ class AgentNotFoundError(KeyError):
     """Raised when an unknown agent name is referenced."""
 
 
+class InvalidAgentStateError(Exception):
+    """Raised when an operation is invalid for the agent's current lifecycle state."""
+
+
+class SessionPausedError(InvalidAgentStateError):
+    """Raised when an action (such as sending a DM) is refused because the whole session is paused."""
+
+
 def _public_state(internal_state: AgentState) -> PublicAgentState:
     if internal_state == "wake_in_flight":
         return "working"
@@ -107,6 +115,33 @@ class SessionEngine:
         self._stop_observed_agents: set[str] = set()
         # Maps waking system post_id -> excluded agent name (if any)
         self._waking_system_posts: dict[int, str | None] = {}
+        # Server-authoritative per-turn tracking of what the model has actually seen (Finding #6).
+        self._turn_has_model_call: set[str] = set()
+        self._turn_confirmed_post_id: dict[str, int] = {}
+        self._turn_pending_status_post_id: dict[str, int] = {}
+        self._turn_unseen_polled_dms: dict[str, list[int]] = {}
+
+    def _clear_turn_tracking(self, agent_name: str | None = None) -> None:
+        if agent_name is None:
+            self._turn_has_model_call.clear()
+            self._turn_confirmed_post_id.clear()
+            self._turn_pending_status_post_id.clear()
+            self._turn_unseen_polled_dms.clear()
+            return
+        self._turn_has_model_call.discard(agent_name)
+        self._turn_confirmed_post_id.pop(agent_name, None)
+        self._turn_pending_status_post_id.pop(agent_name, None)
+        self._turn_unseen_polled_dms.pop(agent_name, None)
+
+    def on_model_call_started(self, agent_name: str) -> None:
+        """Record that *agent_name* started a model call, promoting any pending status-line cursor."""
+        with self._lock:
+            self._turn_has_model_call.add(agent_name)
+            pending_seen = self._turn_pending_status_post_id.pop(agent_name, None)
+            if pending_seen is not None:
+                prev = self._turn_confirmed_post_id.get(agent_name, 0)
+                self._turn_confirmed_post_id[agent_name] = max(prev, pending_seen)
+                self._turn_unseen_polled_dms.pop(agent_name, None)
 
     def all_live_agents_observed_stop(self) -> bool:
         """Return True once every live container-backed agent has observed `stop=True` on poll."""
@@ -206,6 +241,59 @@ class SessionEngine:
             "SELECT COALESCE(SUM(cost_usd), 0.0) AS total FROM spend_ledger WHERE cost_known = 1"
         ).fetchone()
         return float(row["total"]) if row is not None else 0.0
+
+    def _undelivered_dm_ids(self, conn: sqlite3.Connection, agent_name: str) -> list[int]:
+        rows = conn.execute(
+            "SELECT id FROM direct_messages "
+            "WHERE agent_name = ? AND direction = 'user_to_agent' AND delivered = 0 "
+            "ORDER BY id ASC",
+            (agent_name,),
+        ).fetchall()
+        return [int(r["id"]) for r in rows]
+
+    @staticmethod
+    def _slim_agent_payload(view: AgentView) -> dict[str, object]:
+        return view.model_dump(mode="json", exclude={"recent_steps", "direct_messages"})
+
+    def _build_agent_state_payload(
+        self, conn: sqlite3.Connection, row: sqlite3.Row
+    ) -> dict[str, object]:
+        """Build a slim SSE `agent_state` payload without full transcript/DM lists."""
+        name = str(row["name"])
+        internal_state: AgentState = row["state"]
+        return {
+            "name": name,
+            "model_alias": str(row["model_alias"]),
+            "display_name": str(row["display_name"]),
+            "provider_route": row["provider_route"],
+            "freehand_provider": row["freehand_provider"],
+            "model_id": str(row["model_id"]),
+            "reasoning_effort": str(row["reasoning_effort"]),
+            "state": _public_state(internal_state),
+            "internal_state": internal_state,
+            "container_alive": bool(row["container_alive"]),
+            "turn_number": int(row["turn_number"]),
+            "turn_started_at": str(row["turn_started_at"]) if row["turn_started_at"] is not None else None,
+            "current_activity_desc": (
+                str(row["current_activity_desc"]) if row["current_activity_desc"] is not None else None
+            ),
+            "current_activity_cmd": (
+                str(row["current_activity_cmd"]) if row["current_activity_cmd"] is not None else None
+            ),
+            "current_activity_started_at": (
+                str(row["current_activity_started_at"])
+                if row["current_activity_started_at"] is not None
+                else None
+            ),
+            "last_failure_reason": (
+                str(row["last_failure_reason"]) if row["last_failure_reason"] is not None else None
+            ),
+            "last_failed_at": str(row["last_failed_at"]) if row["last_failed_at"] is not None else None,
+            "last_restarted_at": (
+                str(row["last_restarted_at"]) if row["last_restarted_at"] is not None else None
+            ),
+            "spend": self._agent_spend(conn, name).model_dump(mode="json"),
+        }
 
     def _build_agent_view(self, conn: sqlite3.Connection, row: sqlite3.Row) -> AgentView:
         name = str(row["name"])
@@ -392,7 +480,7 @@ class SessionEngine:
     # ------------------------------------------------------------------
     def post_from_user(self, body: str) -> PostView:
         BoardService.validate_body(body)
-        woken_views: list[AgentView] = []
+        woken_payloads: list[dict[str, object]] = []
         session_header: SessionHeaderView | None = None
 
         with self._lock, self.db.transaction() as conn:
@@ -423,19 +511,21 @@ class SessionEngine:
                 if woke:
                     self.board.update_post_woke(post.id, woke)
                     post = post.model_copy(update={"woke_agents": woke})
-                woken_views = [self._build_agent_view(conn, self._require_agent(conn, n)) for n in woke]
+                woken_payloads = [
+                    self._build_agent_state_payload(conn, self._require_agent(conn, n)) for n in woke
+                ]
                 session_header = self._build_session_header(conn)
 
         self.sse.publish("post", post)
-        for view in woken_views:
-            self.sse.publish("agent_state", view)
+        for payload in woken_payloads:
+            self.sse.publish("agent_state", payload)
         if session_header is not None:
             self.sse.publish("session_state", session_header)
         return post
 
     def post_from_agent(self, agent_name: str, body: str) -> PostView:
         BoardService.validate_body(body)
-        woken_views: list[AgentView] = []
+        woken_payloads: list[dict[str, object]] = []
         session_header: SessionHeaderView | None = None
         notify_user = False
 
@@ -472,15 +562,17 @@ class SessionEngine:
                     (new_status, now),
                 )
                 session_header = self._build_session_header(conn)
-                woken_views = [self._build_agent_view(conn, self._require_agent(conn, n)) for n in woke]
+                woken_payloads = [
+                    self._build_agent_state_payload(conn, self._require_agent(conn, n)) for n in woke
+                ]
 
             if woke or notify_user:
                 self.board.update_post_woke(post.id, woke, notified_user=notify_user)
                 post = post.model_copy(update={"woke_agents": woke, "notified_user": notify_user})
 
         self.sse.publish("post", post)
-        for view in woken_views:
-            self.sse.publish("agent_state", view)
+        for payload in woken_payloads:
+            self.sse.publish("agent_state", payload)
         if session_header is not None:
             self.sse.publish("session_state", session_header)
         if notify_user:
@@ -504,7 +596,7 @@ class SessionEngine:
         exclude_agent: str | None = None,
     ) -> PostView:
         BoardService.validate_body(body)
-        woken_views: list[AgentView] = []
+        woken_payloads: list[dict[str, object]] = []
 
         session_header: SessionHeaderView | None = None
         with self._lock, self.db.transaction() as conn:
@@ -538,13 +630,14 @@ class SessionEngine:
                             (utc_now_iso(),),
                         )
                         session_header = self._build_session_header(conn)
-                        woken_views = [
-                            self._build_agent_view(conn, self._require_agent(conn, n)) for n in woke
+                        woken_payloads = [
+                            self._build_agent_state_payload(conn, self._require_agent(conn, n))
+                            for n in woke
                         ]
 
         self.sse.publish("post", post)
-        for view in woken_views:
-            self.sse.publish("agent_state", view)
+        for payload in woken_payloads:
+            self.sse.publish("agent_state", payload)
         if session_header is not None:
             self.sse.publish("session_state", session_header)
         return post
@@ -556,7 +649,7 @@ class SessionEngine:
         if not isinstance(body, str) or not body.strip():
             raise ValueError("Direct message body cannot be empty.")
 
-        woken_view: AgentView | None = None
+        woken_payload: dict[str, object] | None = None
         session_header: SessionHeaderView | None = None
         with self._lock, self.db.transaction() as conn:
             row = self._require_agent(conn, agent_name)
@@ -564,6 +657,11 @@ class SessionEngine:
             if state == "failed":
                 raise AgentFailedError(
                     f"Agent {agent_name!r} is failed; restart it before sending a direct message."
+                )
+            meta = self._session_meta(conn)
+            if meta["status"] == "paused":
+                raise SessionPausedError(
+                    "Session is paused; unpause the session before sending a direct message."
                 )
 
             now = utc_now_iso()
@@ -584,24 +682,30 @@ class SessionEngine:
             )
 
             if state == "idle":
-                self._schedule_wake(conn, agent_name, reason="dm", dm_ids=[dm_id])
-                if self._session_meta(conn)["status"] in ("quiet", "stalled"):
+                pending_dms = self._undelivered_dm_ids(conn, agent_name)
+                self._schedule_wake(conn, agent_name, reason="dm", dm_ids=pending_dms)
+                if meta["status"] in ("quiet", "stalled"):
                     conn.execute(
                         "UPDATE session_meta SET status = 'active', updated_at = ? WHERE id = 1",
                         (now,),
                     )
                     session_header = self._build_session_header(conn)
-                woken_view = self._build_agent_view(conn, self._require_agent(conn, agent_name))
+                woken_payload = self._build_agent_state_payload(
+                    conn, self._require_agent(conn, agent_name)
+                )
             elif state == "paused":
                 # Wake for exactly 1 turn and return to paused afterwards.
+                pending_dms = self._undelivered_dm_ids(conn, agent_name)
                 self._pause_after_turn.add(agent_name)
-                self._schedule_wake(conn, agent_name, reason="dm", dm_ids=[dm_id])
-                woken_view = self._build_agent_view(conn, self._require_agent(conn, agent_name))
+                self._schedule_wake(conn, agent_name, reason="dm", dm_ids=pending_dms)
+                woken_payload = self._build_agent_state_payload(
+                    conn, self._require_agent(conn, agent_name)
+                )
             # If working or wake_in_flight: stays queued (delivered=0) for mid-turn poll or pre-idle check.
 
         self.sse.publish("dm", dm)
-        if woken_view is not None:
-            self.sse.publish("agent_state", woken_view)
+        if woken_payload is not None:
+            self.sse.publish("agent_state", woken_payload)
         if session_header is not None:
             self.sse.publish("session_state", session_header)
         return dm
@@ -638,6 +742,8 @@ class SessionEngine:
                         self._row_to_dm(r).model_copy(update={"delivered": True, "turn_number": turn_num})
                         for r in dm_rows
                     ]
+                    if agent_name in self._turn_has_model_call:
+                        self._turn_unseen_polled_dms.setdefault(agent_name, []).extend(dm_ids)
 
             cancel = agent_name in self._pending_cancel
             if cancel:
@@ -659,7 +765,7 @@ class SessionEngine:
             )
 
     def ack_wake(self, agent_name: str, wake_seq: int) -> bool:
-        updated_view: AgentView | None = None
+        updated_payload: dict[str, object] | None = None
         with self._lock, self.db.transaction() as conn:
             row = self._require_agent(conn, agent_name)
             if row["state"] != "wake_in_flight":
@@ -685,6 +791,8 @@ class SessionEngine:
 
             prev_seen = int(row["last_seen_board_post_id"])
             new_seen = max(prev_seen, max(post_ids)) if post_ids else prev_seen
+            self._clear_turn_tracking(agent_name)
+            self._turn_confirmed_post_id[agent_name] = new_seen
 
             conn.execute(
                 "UPDATE agents SET "
@@ -699,10 +807,12 @@ class SessionEngine:
                 "WHERE name = ?",
                 (new_turn, now, new_seen, agent_name),
             )
-            updated_view = self._build_agent_view(conn, self._require_agent(conn, agent_name))
+            updated_payload = self._build_agent_state_payload(
+                conn, self._require_agent(conn, agent_name)
+            )
 
-        if updated_view is not None:
-            self.sse.publish("agent_state", updated_view)
+        if updated_payload is not None:
+            self.sse.publish("agent_state", updated_payload)
         return True
 
     def fetch_status_line(self, agent_name: str) -> StatusLineResponse:
@@ -720,6 +830,7 @@ class SessionEngine:
                 "UPDATE agents SET last_seen_board_post_id = ?, last_status_shared_seq = ? WHERE name = ?",
                 (summary.latest_post_id, new_shared_seq, agent_name),
             )
+            self._turn_pending_status_post_id[agent_name] = summary.latest_post_id
             return StatusLineResponse(
                 board_segment=board_segment,
                 shared_segment=shared_segment,
@@ -779,7 +890,12 @@ class SessionEngine:
         finishing_agent: str,
         *,
         allow_stall_nudge: bool = True,
-    ) -> tuple[WakePayload | None, list[AgentView], SessionHeaderView | None, NotificationEvent | None]:
+    ) -> tuple[
+        WakePayload | None,
+        list[dict[str, object]],
+        SessionHeaderView | None,
+        NotificationEvent | None,
+    ]:
         meta = self._session_meta(conn)
         if meta["status"] == "paused":
             return None, [], None, None
@@ -787,6 +903,16 @@ class SessionEngine:
         agent_rows = conn.execute("SELECT * FROM agents ORDER BY rowid ASC").fetchall()
         active_rows = [r for r in agent_rows if r["state"] not in ("paused", "failed")]
         if not active_rows:
+            if (
+                agent_rows
+                and any(r["state"] == "failed" for r in agent_rows)
+                and str(meta["status"]) != "failed"
+            ):
+                conn.execute(
+                    "UPDATE session_meta SET status = 'failed', updated_at = ? WHERE id = 1",
+                    (utc_now_iso(),),
+                )
+                return None, [], self._build_session_header(conn), None
             return None, [], None, None
 
         if any(r["state"] != "idle" for r in active_rows):
@@ -831,7 +957,7 @@ class SessionEngine:
                 "WHERE id = 1",
                 (latest_post_id, now),
             )
-            nudged_views: list[AgentView] = []
+            nudged_payloads: list[dict[str, object]] = []
             finishing_wake: WakePayload | None = None
             for name, unread_cnt in holders:
                 noun = "post" if unread_cnt == 1 else "posts"
@@ -846,11 +972,13 @@ class SessionEngine:
                     dm_ids=[],
                     nudge_text=nudge_text,
                 )
-                nudged_views.append(self._build_agent_view(conn, self._require_agent(conn, name)))
+                nudged_payloads.append(
+                    self._build_agent_state_payload(conn, self._require_agent(conn, name))
+                )
                 if name == finishing_agent:
                     finishing_wake = payload
             header = self._build_session_header(conn)
-            return finishing_wake, nudged_views, header, None
+            return finishing_wake, nudged_payloads, header, None
 
         # Already nudged at this post id (or nudge disarmed on resume) -> stalled.
         conn.execute(
@@ -878,15 +1006,37 @@ class SessionEngine:
         reply_dm: DirectMessageView | None = None
         dm_notif: NotificationEvent | None = None
         settlement_notif: NotificationEvent | None = None
-        changed_views: list[AgentView] = []
+        changed_payloads: list[dict[str, object]] = []
         session_header: SessionHeaderView | None = None
 
         with self._lock, self.db.transaction() as conn:
             row = self._require_agent(conn, agent_name)
+            state: AgentState = row["state"]
+            if state != "working":
+                raise InvalidAgentStateError(
+                    f"Cannot complete turn for agent {agent_name!r} in state {state!r}; expected 'working'."
+                )
             turn_num = int(row["turn_number"])
             now = utc_now_iso()
             self._pending_cancel.discard(agent_name)
             self.shared.clear_active_commands(agent_name)
+
+            had_model_call = agent_name in self._turn_has_model_call
+            confirmed_seen = self._turn_confirmed_post_id.get(agent_name)
+            unseen_polled_dms = list(self._turn_unseen_polled_dms.get(agent_name, ()))
+            self._clear_turn_tracking(agent_name)
+
+            # Finding #6: DMs handed out by /agent/poll during the final model call were never
+            # pulled by Freehand's take_pending(). Reset them to undelivered so this turn-end
+            # check starts a follow-up turn instead of dropping them (and does not emit a false
+            # dm_reply notification for a DM this turn never saw).
+            if unseen_polled_dms:
+                placeholders = ", ".join("?" for _ in unseen_polled_dms)
+                conn.execute(
+                    f"UPDATE direct_messages SET delivered = 0, turn_number = NULL "
+                    f"WHERE agent_name = ? AND id IN ({placeholders})",
+                    (agent_name, *unseen_polled_dms),
+                )
 
             # Check whether this turn handled a user DM (either waking DM or mid-turn queued DM).
             dm_turn_row = conn.execute(
@@ -931,42 +1081,71 @@ class SessionEngine:
                 (agent_name,),
             )
 
-            # If paused while working (or executing a 1-turn DM while paused), settle to paused.
-            if agent_name in self._pause_after_turn:
-                self._pause_after_turn.discard(agent_name)
-                conn.execute(
-                    "UPDATE agents SET state = 'paused', turn_started_at = NULL WHERE name = ?",
-                    (agent_name,),
+            meta = self._session_meta(conn)
+            session_paused = meta["status"] == "paused"
+            if had_model_call and confirmed_seen is not None:
+                cursor = (
+                    min(int(last_seen_post_id), confirmed_seen)
+                    if last_seen_post_id is not None
+                    else confirmed_seen
                 )
-                changed_views.append(self._build_agent_view(conn, self._require_agent(conn, agent_name)))
-                _, nudged_views, session_header, settlement_notif = self._evaluate_settlement(
-                    conn, agent_name
-                )
-                changed_views.extend(nudged_views)
-                response = TurnEndResponse(action="paused", wake=None)
             else:
-                meta = self._session_meta(conn)
                 cursor = (
                     int(last_seen_post_id)
                     if last_seen_post_id is not None
                     else int(row["last_seen_board_post_id"])
                 )
+
+            undelivered_dm_ids = (
+                [] if session_paused else self._undelivered_dm_ids(conn, agent_name)
+            )
+
+            # If paused while working (or executing a 1-turn DM while paused), deliver any
+            # remaining queued DMs (still cut off from the board) before settling to paused.
+            if agent_name in self._pause_after_turn:
+                if undelivered_dm_ids:
+                    conn.execute(
+                        "UPDATE agents SET last_seen_board_post_id = ? WHERE name = ?",
+                        (cursor, agent_name),
+                    )
+                    wake = self._schedule_wake(
+                        conn,
+                        agent_name,
+                        reason="dm",
+                        post_ids=[],
+                        dm_ids=undelivered_dm_ids,
+                    )
+                    changed_payloads.append(
+                        self._build_agent_state_payload(conn, self._require_agent(conn, agent_name))
+                    )
+                    response = TurnEndResponse(action="continue", wake=wake)
+                else:
+                    self._pause_after_turn.discard(agent_name)
+                    conn.execute(
+                        "UPDATE agents SET state = 'paused', turn_started_at = NULL WHERE name = ?",
+                        (agent_name,),
+                    )
+                    changed_payloads.append(
+                        self._build_agent_state_payload(conn, self._require_agent(conn, agent_name))
+                    )
+                    _, nudged_payloads, session_header, settlement_notif = self._evaluate_settlement(
+                        conn, agent_name
+                    )
+                    changed_payloads.extend(nudged_payloads)
+                    response = TurnEndResponse(action="paused", wake=None)
+            else:
                 waking_post_ids: list[int] = []
                 post_reason: WakeReason | None = None
-                if meta["status"] != "paused":
+                if not session_paused:
                     waking_post_ids, post_reason = self._find_unseen_waking_posts(
                         conn, agent_name, cursor
                     )
 
-                undelivered_dm_rows = conn.execute(
-                    "SELECT id FROM direct_messages "
-                    "WHERE agent_name = ? AND direction = 'user_to_agent' AND delivered = 0 "
-                    "ORDER BY id ASC",
-                    (agent_name,),
-                ).fetchall()
-                undelivered_dm_ids = [int(r["id"]) for r in undelivered_dm_rows]
-
                 if waking_post_ids or undelivered_dm_ids:
+                    conn.execute(
+                        "UPDATE agents SET last_seen_board_post_id = ? WHERE name = ?",
+                        (cursor, agent_name),
+                    )
                     reason: WakeReason = (
                         post_reason if post_reason is not None else "dm"
                     )
@@ -977,8 +1156,8 @@ class SessionEngine:
                         post_ids=waking_post_ids,
                         dm_ids=undelivered_dm_ids,
                     )
-                    changed_views.append(
-                        self._build_agent_view(conn, self._require_agent(conn, agent_name))
+                    changed_payloads.append(
+                        self._build_agent_state_payload(conn, self._require_agent(conn, agent_name))
                     )
                     response = TurnEndResponse(action="continue", wake=wake)
                 else:
@@ -988,23 +1167,25 @@ class SessionEngine:
                         "last_seen_board_post_id = ? WHERE name = ?",
                         (max(cursor, latest_post_id), agent_name),
                     )
-                    finishing_wake, nudged_views, session_header, settlement_notif = (
+                    finishing_wake, nudged_payloads, session_header, settlement_notif = (
                         self._evaluate_settlement(conn, agent_name)
                     )
                     if finishing_wake is not None:
-                        changed_views.extend(nudged_views)
+                        changed_payloads.extend(nudged_payloads)
                         response = TurnEndResponse(action="continue", wake=finishing_wake)
                     else:
-                        changed_views.append(
-                            self._build_agent_view(conn, self._require_agent(conn, agent_name))
+                        changed_payloads.append(
+                            self._build_agent_state_payload(
+                                conn, self._require_agent(conn, agent_name)
+                            )
                         )
-                        changed_views.extend(nudged_views)
+                        changed_payloads.extend(nudged_payloads)
                         response = TurnEndResponse(action="idle", wake=None)
 
         if reply_dm is not None:
             self.sse.publish("dm", reply_dm)
-        for view in changed_views:
-            self.sse.publish("agent_state", view)
+        for payload in changed_payloads:
+            self.sse.publish("agent_state", payload)
         if session_header is not None:
             self.sse.publish("session_state", session_header)
         if dm_notif is not None:
@@ -1018,6 +1199,7 @@ class SessionEngine:
     # Agent & session controls
     # ------------------------------------------------------------------
     def interrupt_agent(self, agent_name: str) -> AgentView:
+        nudged_payloads: list[dict[str, object]] = []
         session_header: SessionHeaderView | None = None
         settlement_notif: NotificationEvent | None = None
         with self._lock, self.db.transaction() as conn:
@@ -1026,6 +1208,7 @@ class SessionEngine:
             transitioned = False
             if state == "working":
                 self._pending_cancel.add(agent_name)
+                self._clear_turn_tracking(agent_name)
                 self.shared.clear_active_commands(agent_name)
                 target_state = "paused" if agent_name in self._pause_after_turn else "idle"
                 self._pause_after_turn.discard(agent_name)
@@ -1042,6 +1225,7 @@ class SessionEngine:
                 )
                 transitioned = True
             elif state == "wake_in_flight":
+                self._clear_turn_tracking(agent_name)
                 target_state = "paused" if agent_name in self._pause_after_turn else "idle"
                 self._pause_after_turn.discard(agent_name)
                 conn.execute(
@@ -1056,12 +1240,15 @@ class SessionEngine:
                 )
                 transitioned = True
             if transitioned:
-                _, _, session_header, settlement_notif = self._evaluate_settlement(
-                    conn, agent_name, allow_stall_nudge=False
+                _, nudged_payloads, session_header, settlement_notif = self._evaluate_settlement(
+                    conn, agent_name
                 )
             view = self._build_agent_view(conn, self._require_agent(conn, agent_name))
 
-        self.sse.publish("agent_state", view)
+        self.sse.publish("agent_state", self._slim_agent_payload(view))
+        for np in nudged_payloads:
+            if np.get("name") != agent_name:
+                self.sse.publish("agent_state", np)
         if session_header is not None:
             self.sse.publish("session_state", session_header)
         if settlement_notif is not None:
@@ -1069,7 +1256,7 @@ class SessionEngine:
         return view
 
     def pause_agent(self, agent_name: str) -> AgentView:
-        nudged_views: list[AgentView] = []
+        nudged_payloads: list[dict[str, object]] = []
         session_header: SessionHeaderView | None = None
         settlement_notif: NotificationEvent | None = None
         with self._lock, self.db.transaction() as conn:
@@ -1078,7 +1265,43 @@ class SessionEngine:
             if state == "working":
                 # Do NOT interrupt a running turn; settle into paused at turn end.
                 self._pause_after_turn.add(agent_name)
-            elif state in ("idle", "wake_in_flight"):
+            elif state == "wake_in_flight":
+                # Finding #7: Preserve any undelivered DMs (pause only cuts the agent off from the board).
+                undelivered_dm_ids = self._undelivered_dm_ids(conn, agent_name)
+                if undelivered_dm_ids and self._session_meta(conn)["status"] != "paused":
+                    self._pause_after_turn.add(agent_name)
+                    existing_posts = [int(x) for x in json.loads(row["wake_pending_post_ids_json"])]
+                    existing_dms = [int(x) for x in json.loads(row["wake_pending_dm_ids_json"])]
+                    if not (
+                        row["wake_reason"] == "dm"
+                        and not existing_posts
+                        and row["wake_prompt"] is None
+                        and existing_dms == undelivered_dm_ids
+                    ):
+                        self._schedule_wake(
+                            conn,
+                            agent_name,
+                            reason="dm",
+                            post_ids=[],
+                            dm_ids=undelivered_dm_ids,
+                        )
+                else:
+                    self._pause_after_turn.discard(agent_name)
+                    self._clear_turn_tracking(agent_name)
+                    conn.execute(
+                        "UPDATE agents SET "
+                        "state = 'paused', "
+                        "wake_reason = NULL, "
+                        "wake_prompt = NULL, "
+                        "wake_pending_post_ids_json = '[]', "
+                        "wake_pending_dm_ids_json = '[]' "
+                        "WHERE name = ?",
+                        (agent_name,),
+                    )
+                    _, nudged_payloads, session_header, settlement_notif = (
+                        self._evaluate_settlement(conn, agent_name)
+                    )
+            elif state == "idle":
                 self._pause_after_turn.discard(agent_name)
                 conn.execute(
                     "UPDATE agents SET "
@@ -1090,15 +1313,11 @@ class SessionEngine:
                     "WHERE name = ?",
                     (agent_name,),
                 )
-                if state == "wake_in_flight":
-                    _, nudged_views, session_header, settlement_notif = self._evaluate_settlement(
-                        conn, agent_name
-                    )
             view = self._build_agent_view(conn, self._require_agent(conn, agent_name))
 
-        self.sse.publish("agent_state", view)
-        for nv in nudged_views:
-            self.sse.publish("agent_state", nv)
+        self.sse.publish("agent_state", self._slim_agent_payload(view))
+        for np in nudged_payloads:
+            self.sse.publish("agent_state", np)
         if session_header is not None:
             self.sse.publish("session_state", session_header)
         if settlement_notif is not None:
@@ -1106,6 +1325,7 @@ class SessionEngine:
         return view
 
     def unpause_agent(self, agent_name: str) -> AgentView:
+        session_header: SessionHeaderView | None = None
         with self._lock, self.db.transaction() as conn:
             row = self._require_agent(conn, agent_name)
             self._pause_after_turn.discard(agent_name)
@@ -1114,13 +1334,22 @@ class SessionEngine:
                     "UPDATE agents SET state = 'idle', last_seen_board_post_id = ? WHERE name = ?",
                     (self._latest_post_id(conn), agent_name),
                 )
+                meta = self._session_meta(conn)
+                if meta["status"] == "failed":
+                    conn.execute(
+                        "UPDATE session_meta SET status = 'active', updated_at = ? WHERE id = 1",
+                        (utc_now_iso(),),
+                    )
+                    session_header = self._build_session_header(conn)
             view = self._build_agent_view(conn, self._require_agent(conn, agent_name))
 
-        self.sse.publish("agent_state", view)
+        self.sse.publish("agent_state", self._slim_agent_payload(view))
+        if session_header is not None:
+            self.sse.publish("session_state", session_header)
         return view
 
     def pause_session(self) -> SessionSnapshot:
-        changed_views: list[AgentView] = []
+        changed_payloads: list[dict[str, object]] = []
         with self._lock, self.db.transaction() as conn:
             now = utc_now_iso()
             latest_post_id = self._latest_post_id(conn)
@@ -1134,6 +1363,8 @@ class SessionEngine:
                 state: AgentState = r["state"]
                 if state == "working":
                     self._pending_cancel.add(name)
+                    self._clear_turn_tracking(name)
+                    self.shared.clear_active_commands(name)
                     target_state = "paused" if name in self._pause_after_turn else "idle"
                     self._pause_after_turn.discard(name)
                     conn.execute(
@@ -1147,8 +1378,11 @@ class SessionEngine:
                         "WHERE name = ?",
                         (target_state, latest_post_id, name),
                     )
-                    changed_views.append(self._build_agent_view(conn, self._require_agent(conn, name)))
+                    changed_payloads.append(
+                        self._build_agent_state_payload(conn, self._require_agent(conn, name))
+                    )
                 elif state == "wake_in_flight":
+                    self._clear_turn_tracking(name)
                     target_state = "paused" if name in self._pause_after_turn else "idle"
                     self._pause_after_turn.discard(name)
                     conn.execute(
@@ -1161,11 +1395,13 @@ class SessionEngine:
                         "WHERE name = ?",
                         (target_state, name),
                     )
-                    changed_views.append(self._build_agent_view(conn, self._require_agent(conn, name)))
+                    changed_payloads.append(
+                        self._build_agent_state_payload(conn, self._require_agent(conn, name))
+                    )
             header = self._build_session_header(conn)
 
-        for view in changed_views:
-            self.sse.publish("agent_state", view)
+        for payload in changed_payloads:
+            self.sse.publish("agent_state", payload)
         self.sse.publish("session_state", header)
         return self.get_snapshot()
 
@@ -1192,6 +1428,8 @@ class SessionEngine:
         with self._lock, self.db.transaction() as conn:
             self._stopping = True
             self._stop_observed_agents.clear()
+            self._clear_turn_tracking(None)
+            self.shared.clear_active_commands(None)
             rows = conn.execute("SELECT name, state FROM agents").fetchall()
             for r in rows:
                 name = str(r["name"])
@@ -1222,12 +1460,18 @@ class SessionEngine:
         self, agent_name: str, reason: str, *, container_alive: bool = True
     ) -> AgentView:
         already_failed = False
+        session_header: SessionHeaderView | None = None
         with self._lock, self.db.transaction() as conn:
             row = self._require_agent(conn, agent_name)
+            # Finding #4: Ignore spurious wrapper failure reports racing with stop or an in-flight cancel.
+            if self._stopping or (container_alive and agent_name in self._pending_cancel):
+                return self._build_agent_view(conn, row)
+
             already_failed = row["state"] == "failed"
             now = utc_now_iso()
             self._pause_after_turn.discard(agent_name)
             self._pending_cancel.discard(agent_name)
+            self._clear_turn_tracking(agent_name)
             self.shared.clear_active_commands(agent_name)
 
             if already_failed:
@@ -1254,24 +1498,45 @@ class SessionEngine:
                     "WHERE name = ?",
                     (int(container_alive), reason, now, agent_name),
                 )
+                meta = self._session_meta(conn)
+                if meta["status"] != "paused":
+                    all_rows = conn.execute("SELECT state FROM agents").fetchall()
+                    active_rows = [r for r in all_rows if r["state"] not in ("paused", "failed")]
+                    if not active_rows and str(meta["status"]) != "failed":
+                        conn.execute(
+                            "UPDATE session_meta SET status = 'failed', updated_at = ? WHERE id = 1",
+                            (now,),
+                        )
+                        session_header = self._build_session_header(conn)
             view = self._build_agent_view(conn, self._require_agent(conn, agent_name))
 
-        self.sse.publish("agent_state", view)
+        self.sse.publish("agent_state", self._slim_agent_payload(view))
+        if session_header is not None:
+            self.sse.publish("session_state", session_header)
         if not already_failed:
+            # Finding #13: Keep the shared board notice model-agnostic; detailed diagnostics stay on
+            # `agents.last_failure_reason` for the user's panel and CLI status only.
             self.post_system_notice(
-                f"Agent {agent_name} failed: {reason}",
+                f"Agent {agent_name} failed.",
                 wake_idle_peers=True,
                 exclude_agent=agent_name,
             )
         return view
 
     def restart_agent(self, agent_name: str, *, container_alive: bool = True) -> AgentView:
+        session_header: SessionHeaderView | None = None
         with self._lock, self.db.transaction() as conn:
-            self._require_agent(conn, agent_name)
+            row = self._require_agent(conn, agent_name)
+            state: AgentState = row["state"]
+            if state != "failed":
+                raise InvalidAgentStateError(
+                    f"Cannot restart agent {agent_name!r} in state {state!r}; only failed agents can be restarted."
+                )
             now = utc_now_iso()
             self._pause_after_turn.discard(agent_name)
             self._pending_cancel.discard(agent_name)
             self._pending_restart.add(agent_name)
+            self._clear_turn_tracking(agent_name)
             self.shared.clear_active_commands(agent_name)
             conn.execute(
                 "UPDATE agents SET "
@@ -1292,9 +1557,18 @@ class SessionEngine:
                 "WHERE name = ?",
                 (int(container_alive), self._latest_post_id(conn), now, agent_name),
             )
+            meta = self._session_meta(conn)
+            if meta["status"] == "failed":
+                conn.execute(
+                    "UPDATE session_meta SET status = 'active', updated_at = ? WHERE id = 1",
+                    (now,),
+                )
+                session_header = self._build_session_header(conn)
             view = self._build_agent_view(conn, self._require_agent(conn, agent_name))
 
-        self.sse.publish("agent_state", view)
+        self.sse.publish("agent_state", self._slim_agent_payload(view))
+        if session_header is not None:
+            self.sse.publish("session_state", session_header)
         self.post_system_notice(
             f"Agent {agent_name} restarted and is back online.",
             wake_idle_peers=False,
@@ -1308,6 +1582,7 @@ class SessionEngine:
             self._pause_after_turn.clear()
             self._pending_cancel.clear()
             self._stop_observed_agents.clear()
+            self._clear_turn_tracking(None)
             self._stopping = False
             self.shared.clear_active_commands(None)
 
@@ -1574,12 +1849,44 @@ class SessionEngine:
         raw_kind = str(payload.get("kind") or payload.get("step_kind") or "").strip()
 
         # Internal Freehand lifecycle events must not pollute agent_steps with blank notices.
-        if raw_kind in ("", "stream", "model_call", "tool_end", "log", "delivered", "transcript_edit"):
+        if raw_kind == "model_call":
+            self.on_model_call_started(agent_name)
+            return
+        if raw_kind == "delivered":
+            with self._lock:
+                self._turn_unseen_polled_dms.pop(agent_name, None)
+            return
+        if raw_kind in ("", "stream", "tool_end", "log", "transcript_edit"):
             return
 
         data_dict = payload.get("data") if isinstance(payload.get("data"), dict) else {}
         description = str(payload.get("description") or "").strip()
         command = str(payload.get("command") or "").strip()
+
+        # Live streaming stdout tail for a running command (Finding #15a).
+        if raw_kind == "command_output":
+            cmd_id = str(payload["cmd_id"]) if payload.get("cmd_id") is not None else None
+            raw_preview = str(payload.get("output_preview") or "")
+            preview, was_capped = _ring_tail_utf8(raw_preview, self.sse_stdout_ring_bytes)
+            truncated = bool(payload.get("output_truncated") or was_capped)
+            with self._lock, self.db.transaction() as conn:
+                self._require_agent(conn, agent_name)
+                if cmd_id is not None:
+                    conn.execute(
+                        "UPDATE agent_steps SET output_preview = ?, output_truncated = ? "
+                        "WHERE agent_name = ? AND cmd_id = ? AND ended_at IS NULL",
+                        (preview, int(truncated), agent_name, cmd_id),
+                    )
+            self.sse.publish(
+                "command_output",
+                {
+                    "agent_name": agent_name,
+                    "cmd_id": cmd_id,
+                    "output_preview": preview,
+                    "output_truncated": truncated,
+                },
+            )
+            return
 
         # Bash tool_start updates live activity only; /agent/shared/cmd-start owns the agent_steps row.
         if raw_kind == "tool_start":

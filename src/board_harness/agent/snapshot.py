@@ -53,11 +53,34 @@ def scan_shared_tree(
     return snapshot
 
 
+def _still_exists_regular(root: Path, rel_path: str) -> bool:
+    """Return True if *rel_path* under *root* still exists on disk as a regular file (e.g. grew past size cap)."""
+    try:
+        st = os.lstat(root / rel_path)
+    except OSError:
+        return False
+    return stat.S_ISREG(st.st_mode)
+
+
 def diff_snapshots(
     before: dict[str, tuple[int, int]],
     after: dict[str, tuple[int, int]],
+    *,
+    root: Path | None = None,
 ) -> tuple[list[str], list[str]]:
-    """Compare two snapshots and return sorted `(changed_paths, deleted_paths)` lists."""
+    """Compare two snapshots and return sorted `(changed_paths, deleted_paths)` lists.
+
+    When *root* is supplied, paths absent from *after* that still exist on disk as regular files
+    (for instance, a file that grew past `max_file_bytes`) are not misclassified as deleted.
+    """
     changed = sorted(path for path, sig in after.items() if before.get(path) != sig)
-    deleted = sorted(path for path in before if path not in after)
+    if root is None:
+        deleted = sorted(path for path in before if path not in after)
+    else:
+        root_path = Path(root)
+        deleted = sorted(
+            path
+            for path in before
+            if path not in after and not _still_exists_regular(root_path, path)
+        )
     return changed, deleted

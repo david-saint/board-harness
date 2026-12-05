@@ -33,8 +33,17 @@ def _price_record(record: UsageRecord) -> tuple[float, bool]:
     - ``cache_write_tokens``: prompt cache writes
     - ``output_tokens``: completion tokens (already including ``reasoning_tokens``)
     """
-    if record.reported_cost_usd is not None:
+    if record.reported_cost_usd is not None and math.isfinite(record.reported_cost_usd):
         return float(record.reported_cost_usd), True
+
+    billable_tokens = (
+        record.input_tokens
+        + record.cached_input_tokens
+        + record.cache_write_tokens
+        + record.output_tokens
+    )
+    if billable_tokens <= 0:
+        return 0.0, False
 
     rate_table: dict[str, Any] | None = PRICING.get(base_model(record.model_id))
     if rate_table is None:
@@ -60,6 +69,8 @@ def _price_record(record: UsageRecord) -> tuple[float, bool]:
         + record.cache_write_tokens * write_rate
         + record.output_tokens * output_rate
     )
+    if record.interrupted and record.output_tokens <= 0 and cost_usd <= 0.0:
+        return 0.0, False
     return cost_usd, True
 
 
@@ -118,7 +129,7 @@ class CostMeter:
                     COALESCE(SUM(cache_write_tokens), 0) AS cache_write_tokens,
                     COALESCE(SUM(output_tokens), 0) AS output_tokens,
                     COALESCE(SUM(reasoning_tokens), 0) AS reasoning_tokens,
-                    COALESCE(SUM(cost_usd), 0.0) AS cost_usd,
+                    COALESCE(SUM(CASE WHEN cost_known = 1 THEN cost_usd ELSE 0.0 END), 0.0) AS cost_usd,
                     COALESCE(MIN(cost_known), 1) AS cost_known
                 FROM spend_ledger
                 WHERE agent_name = ?
@@ -127,7 +138,8 @@ class CostMeter:
             ).fetchone()
 
             total_row = conn.execute(
-                "SELECT COALESCE(SUM(cost_usd), 0.0) AS session_total_usd FROM spend_ledger"
+                "SELECT COALESCE(SUM(cost_usd), 0.0) AS session_total_usd "
+                "FROM spend_ledger WHERE cost_known = 1"
             ).fetchone()
 
             session_total_usd = float(total_row["session_total_usd"]) if total_row is not None else 0.0

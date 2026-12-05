@@ -24,6 +24,22 @@ export class ApiError extends Error {
   }
 }
 
+type AuthErrorListener = (error: ApiError) => void;
+const authErrorListeners = new Set<AuthErrorListener>();
+
+export function onAuthError(listener: AuthErrorListener): () => void {
+  authErrorListeners.add(listener);
+  return () => {
+    authErrorListeners.delete(listener);
+  };
+}
+
+function notifyAuthError(error: ApiError): void {
+  for (const listener of authErrorListeners) {
+    listener(error);
+  }
+}
+
 async function parseErrorDetail(resp: Response): Promise<string> {
   const text = await resp.text();
   if (!text) return resp.statusText || `HTTP ${resp.status}`;
@@ -59,7 +75,11 @@ async function requestJson<T>(
 
   if (!resp.ok) {
     const detail = await parseErrorDetail(resp);
-    throw new ApiError(resp.status, detail);
+    const err = new ApiError(resp.status, detail);
+    if (resp.status === 401 || resp.status === 403) {
+      notifyAuthError(err);
+    }
+    throw err;
   }
 
   if (resp.status === 204) {
