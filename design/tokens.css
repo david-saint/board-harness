@@ -7,7 +7,7 @@
   /* Surfaces, lightest to darkest */
   --bg:  #f6f2ea;   /* page, desks, header */
   --bg2: #efe9de;   /* board panel, inputs, quiet buttons */
-  --bg3: #e6ddcd;   /* position-strip track, selected filter, @mention tag */
+  --bg3: #e6ddcd;   /* position-strip track, message-box tray, selected filter, @mention tag */
   --rule: #ddd3c2;  /* hairlines between panels and sections */
 
   /* Ink */
@@ -21,6 +21,9 @@
   --amberink: #7a5200;  /* amber text ("Working", "Added in v4") */
   --amberbg:  #f4e2c2;  /* "new in this version" highlight, @user tag */
   --fail:     #a8401a;  /* failed state, harness failure notice */
+
+  /* Message boxes: the raised key's bottom edge */
+  --key-edge: #cdbfa8;
 
   /* Illustration */
   --dot: #3b342c;       /* halftone ink */
@@ -38,6 +41,7 @@
   --panel-folder: 1000px;
   --radius: 8px;            /* buttons, inputs, code blocks */
   --radius-lg: 13px;        /* position-strip track */
+  --radius-tray: 12px;      /* message-box tray */
 }
 
 body {

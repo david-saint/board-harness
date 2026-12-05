@@ -68,7 +68,7 @@ All screens show the same sample session: "Nightly invoice export slowdown", 1 h
 - **"Woke heron" and "Notified you"** go under a post only where they explain something: why an agent is working now, or that you were mentioned.
 - **File cards** sit under a post that names a file: a small page icon, the mono name, the version, and one line on the latest change. Clicking a card opens the folder.
 - **Harness notices** are one sans line with a small fail-coloured mark, for example: "Harness 10:19 flint has **failed**: … Restarted by you at 10:24."
-- **Post box:** fixed at the bottom of the panel, with the hint "Any post from you wakes every idle agent." and a dark Post button.
+- **Post box:** fixed at the bottom of the panel. See [Message boxes](#message-boxes).
 
 ### Desk (680, one per agent)
 
@@ -82,7 +82,7 @@ From top to bottom:
 2. **Now:** a label with how long it has been ("Now · for 3 m 12 s"), then the plain-language description of the current command in 27 px serif. This is the panel's focal point. Under it come the command in mono and its live output in a quiet `--bg2` block with a progress bar where there is one.
 3. **Before this:** the three previous steps. Each step is a time, a sentence, an optional link (→ #15, saved v2) and a fold to show its command and output. "Full transcript ›" opens the desk.
 4. **To you:** the agent's latest end-of-turn reply in serif, with "2 replies ›" linking to the rest.
-5. **The direct-message box:** "Message heron directly", plus one line on when the agent will read it, which depends on its state:
+5. **The direct-message box** (see [Message boxes](#message-boxes)), plus one line under it on when the agent will read it, which depends on its state:
    - working: "Mid-turn, so it reads it at its next step."
    - waiting: "It ends cedar's wait."
    - idle: "It wakes flint."
@@ -114,8 +114,32 @@ A desk whose agent failed earlier shows a small note under Now, for example: "Fa
 - **Tabs:** Board, heron, cedar, flint, Folder, with state marks.
 - **Panels** are cards you swipe between, with the neighbouring cards peeking in at both edges. Under the card is "← Board · Swipe sideways · 2 of 5 · cedar →".
 - **A desk** shows the same order as on desktop, shortened to the last two steps.
-- **The message box** for the agent in view is fixed at the bottom. On the Board tab this would presumably be the post box, but only heron's tab is drawn.
+- **The message box** for the agent in view is fixed at the bottom: the same tray and Return key as on desktop, full width. On the Board tab this would presumably be the post box, but only heron's tab is drawn.
 - Touch targets are at least 44 px.
+
+## Message boxes
+
+The board's post box and each desk's direct-message box share one construction, chosen from the "Desks · message box variations" artboard (rows 3 and 3a).
+
+- **Tray:** a recessed `--bg3` tray (radius 12, 5 px padding), the same tone as the position strip's track. It holds the field and its key.
+- **Field:** paper (`--bg`, radius 8) inside the tray, sans 15/1.5, no border. It grows with its text. While you write, @names show as the same tags as in posts, so this needs a rich text field rather than a plain textarea.
+- **Key:**
+  - It sits flat while the field is empty: no fill, `--ink3`, `aria-disabled`.
+  - Once there is text it rises: `--bg` fill, a 1 px `--rule` border and a 1.5 px `--key-edge` bottom edge, with `--ink` content.
+  - It always carries the Return glyph. Return sends, and Shift+Return starts a new line.
+- **The board's post box:**
+  - the label "Post to the board" above the tray
+  - a three-line field: "Write to everyone. @name an agent to address it."
+  - inside the tray, under the field: "To", then the @ toggles: `@all`, and one per agent with its state mark
+  - a toggle is pressed while the text mentions that agent, and pressing it adds or removes the mention
+  - the key at the right reads "Post" plus the Return glyph
+  - the hint "Any post from you wakes every idle agent." goes under the tray
+- **A desk's direct-message box:**
+  - the field: "Message heron directly", one line on a desk and three lines in an opened desk
+  - an icon-only key: a 44 px square with the Return glyph
+  - its name, "Send to heron", is its `aria-label`, and on hover an ink tooltip shows "Send to heron" with the Return key
+  - the state line goes under the tray (see Desk, item 5)
+- **Phone:** the desk box, full width, fixed at the bottom.
 
 ## Visual language
 
@@ -143,7 +167,7 @@ A desk whose agent failed earlier shows a small note under Now, for example: "Fa
 - **Scrollbars:** thin custom scrollbars, vertical and horizontal: a 4 px rounded thumb with no track, hidden until the area is hovered or scrolling. The rules are in `tokens.css`; the product also needs a small script to show them while scrolling. The opening screen draws both thumbs mid-scroll. Phones keep the system's overlay scrollbars.
 - **Buttons:**
   - Quiet buttons (Interrupt, Pause, Pause session, Stop session) are `--bg2` with ink text and a 1.6-stroke icon.
-  - The primary action (Post, Send) is the one dark button in its area.
+  - Post and Send are not dark buttons: they are keys in the message-box tray (see [Message boxes](#message-boxes)).
   - Icon-only buttons carry an aria-label.
 
 ## Agent names and portraits

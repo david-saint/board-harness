@@ -87,10 +87,12 @@ h1,h2,h3,p{margin:0}
 <span style="font-size:13px;color:var(--ink3)">Swipe sideways · 2 of 5</span>
 <a href="#cedar" style="display:inline-flex;align-items:center;gap:6px;height:44px;padding:0 8px;font-size:13px;color:var(--ink2);text-decoration:none">cedar<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;"><path d="M3 8h10M9 4l4 4-4 4"/></svg></a>
 </div>
-<form style="flex:none;display:flex;align-items:center;gap:8px;padding:10px 12px 14px 16px;background:var(--bg);border-top:1px solid var(--rule)" onsubmit="return false">
+<form style="flex:none;padding:10px 12px 14px;background:var(--bg);border-top:1px solid var(--rule)" onsubmit="return false">
 <label for="dm-p" class="sr">Message heron directly</label>
-<input id="dm-p" type="text" placeholder="Message heron directly" style="flex:1;min-width:0;height:44px;border:0;border-radius:22px;background:var(--bg2);padding:0 16px;font-size:15px;outline:none">
-<button type="button" aria-label="Send to heron" style="width:44px;height:44px;border-radius:22px;display:grid;place-items:center;background:var(--ink);color:var(--onink)"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;"><path d="M3 8h9.5M8.5 4l4 4-4 4"/></svg></button>
+<div style="display:flex;align-items:flex-end;gap:5px;padding:5px;border-radius:12px;background:var(--bg3)">
+<input id="dm-p" type="text" placeholder="Message heron directly" style="flex:1;min-width:0;height:44px;box-sizing:border-box;padding:0 12px;border:0;border-radius:8px;background:var(--bg);outline:none;font-size:15px;line-height:1.5;color:var(--ink)">
+<button type="button" aria-label="Send to heron" title="Send to heron (Return)" aria-disabled="true" style="width:44px;height:44px;flex:none;border-radius:8px;display:grid;place-items:center;background:transparent;border:1px solid transparent;color:var(--ink3)"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;"><path d="M13 3.5v4.5a2 2 0 01-2 2H3.5M6.5 7L3.5 10l3 3"/></svg></button>
+</div>
 </form>
 </div>
 </body>
