@@ -6,6 +6,7 @@ single-line `shlex.quote`-escaped POSIX `sh` / `docker` commands for the thin sh
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import random
@@ -14,6 +15,7 @@ import secrets
 import shlex
 import sqlite3
 import sys
+import urllib.parse
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -122,44 +124,49 @@ def _load_session_record(session_dir: Path | str) -> _SessionRecord:
 
     if db_path.is_file():
         catalog = load_catalog()
-        conn = sqlite3.connect(str(db_path))
-        conn.row_factory = sqlite3.Row
         try:
-            meta = conn.execute(
-                "SELECT session_id, network_mode FROM session_meta WHERE id = 1"
-            ).fetchone()
-            if meta is None:
-                raise ValueError(f"Session database at {db_path} has no session_meta row.")
-            rows = conn.execute(
-                "SELECT name, model_alias, reasoning_effort, provider_route FROM agents ORDER BY rowid"
-            ).fetchall()
-        finally:
-            conn.close()
-
-        agents: list[_StoredAgent] = []
-        for row in rows:
-            alias = str(row["model_alias"])
-            effort = str(row["reasoning_effort"])
-            provider_route = str(row["provider_route"])
+            db_uri = f"file:{urllib.parse.quote(str(db_path), safe='/')}?mode=ro&immutable=1"
+            conn = sqlite3.connect(db_uri, uri=True)
+            conn.row_factory = sqlite3.Row
             try:
-                key_env = catalog.resolve(alias, effort).key_env
-            except ValueError:
-                key_env = _PROVIDER_KEY_FALLBACK.get(provider_route, "")
-                if not key_env:
-                    raise
-            agents.append(
-                _StoredAgent(
-                    name=str(row["name"]),
-                    model_alias=alias,
-                    reasoning_effort=effort,
-                    key_env=key_env,
+                meta = conn.execute(
+                    "SELECT session_id, network_mode FROM session_meta WHERE id = 1"
+                ).fetchone()
+                if meta is None:
+                    raise ValueError(f"Session database at {db_path} has no session_meta row.")
+                rows = conn.execute(
+                    "SELECT name, model_alias, reasoning_effort, provider_route FROM agents ORDER BY rowid"
+                ).fetchall()
+            finally:
+                conn.close()
+        except (sqlite3.Error, ValueError):
+            if not manifest_path.is_file():
+                raise
+        else:
+            agents = []
+            for row in rows:
+                alias = str(row["model_alias"])
+                effort = str(row["reasoning_effort"])
+                provider_route = str(row["provider_route"])
+                try:
+                    key_env = catalog.resolve(alias, effort).key_env
+                except ValueError:
+                    key_env = _PROVIDER_KEY_FALLBACK.get(provider_route, "")
+                    if not key_env:
+                        raise
+                agents.append(
+                    _StoredAgent(
+                        name=str(row["name"]),
+                        model_alias=alias,
+                        reasoning_effort=effort,
+                        key_env=key_env,
+                    )
                 )
+            return _SessionRecord(
+                session_id=str(meta["session_id"]),
+                network_mode=str(meta["network_mode"]),
+                agents=agents,
             )
-        return _SessionRecord(
-            session_id=str(meta["session_id"]),
-            network_mode=str(meta["network_mode"]),
-            agents=agents,
-        )
 
     if manifest_path.is_file():
         data = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -321,17 +328,20 @@ def plan_start(
         src = _normalize_session_dir_str(starting_file)
         commands.append(shlex.join(["cp", "-R", src, shared_dir_str]))
 
-    # 3. Write non-secret launcher manifest so `delete`/`stop` work even if boot fails before state.db exists.
+    # 3. Generate per-agent proxy tokens (only SHA-256 hashes go in the manifest; raw tokens stay strictly in agent container envs).
+    agent_tokens = {name: secrets.token_urlsafe(24) for name, _ in roster}
     manifest = {
         "session_id": sid,
         "network_mode": network_mode,
         "problem_file": problem_filename,
+        "host_shared_path": shared_dir_str,
         "agents": [
             {
                 "name": name,
                 "model_alias": model.model_alias,
                 "reasoning_effort": model.reasoning_effort,
                 "key_env": model.key_env,
+                "token_hash": hashlib.sha256(agent_tokens[name].encode("utf-8")).hexdigest(),
             }
             for name, model in roster
         ],
@@ -378,7 +388,7 @@ def plan_start(
 
     # 5. Create agent containers (stopped; --restart=no; resource caps; only /shared & own transcript).
     for name, model in roster:
-        token = secrets.token_urlsafe(24)
+        token = agent_tokens[name]
         others = ",".join(peer for peer in agent_names if peer != name)
         commands.append(
             shlex.join(
@@ -635,7 +645,14 @@ def plan_open(
     server_ctr = server_container_name(sid)
 
     exec_open = shlex.join(["docker", "exec", server_ctr, "board-harness-cli", "open"])
-    cmd = f'_bh_url=$({exec_open}) && [ -n "$_bh_url" ] && open "$_bh_url"'
+    port_cmd = shlex.join(["docker", "port", server_ctr, f"{INTERNAL_SERVER_PORT}/tcp"])
+    cmd = (
+        f'_bh_url=$({exec_open}) && [ -n "$_bh_url" ] && '
+        f'_bh_hp=$({port_cmd} 2>/dev/null | head -n 1 | awk -F: \'{{print $NF}}\') && '
+        f'case "$_bh_hp" in ""|*[!0-9]*) ;; *) _bh_rest="${{_bh_url#*://}}"; '
+        f'_bh_url="http://localhost:${{_bh_hp}}/${{_bh_rest#*/}}" ;; esac && '
+        f'open "$_bh_url"'
+    )
 
     return LauncherPlan(
         action="open",

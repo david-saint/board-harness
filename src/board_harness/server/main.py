@@ -11,6 +11,7 @@ import secrets
 import tempfile
 import threading
 import time
+import uuid
 from collections.abc import AsyncIterator, Callable, Sequence
 from pathlib import Path
 from typing import Any
@@ -22,7 +23,7 @@ from fastapi import FastAPI
 from board_harness.core.catalog import load_catalog
 from board_harness.core.config import HarnessConfig, load_config
 from board_harness.core.db import Database
-from board_harness.core.models import SpendSummary, UsageRecord, UsageSink
+from board_harness.core.models import SpendSummary, UsageRecord, UsageSink, utc_now_iso
 from board_harness.core.scrubber import TokenScrubber
 from board_harness.server.api.app import create_app
 from board_harness.server.api.sse import SSEBus
@@ -108,6 +109,106 @@ def _required_key_envs_from_db(db: Database) -> set[str]:
         except ValueError:
             pass
     return envs
+
+
+def _derive_session_title(problem_body: str, fallback: str) -> str:
+    for line in problem_body.splitlines():
+        cleaned = line.strip().lstrip("#").strip()
+        if cleaned:
+            return cleaned[:80]
+    return fallback
+
+
+def _bootstrap_from_launcher_manifest(
+    *,
+    db: Database,
+    engine: SessionEngine,
+    session_dir: Path,
+    cfg: HarnessConfig,
+) -> None:
+    """Seed `session_meta`, `agents`, and Post 1 on fresh container boot from `.launcher.json`."""
+    if db.query_one("SELECT id FROM session_meta WHERE id = 1") is not None:
+        return
+    manifest_path = session_dir / ".launcher.json"
+    if not manifest_path.is_file():
+        return
+
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    sid = str(manifest.get("session_id") or os.environ.get("BOARD_SESSION_ID") or f"bh{secrets.token_hex(4)}")
+    network_mode = str(manifest.get("network_mode") or os.environ.get("BOARD_NETWORK_MODE") or "open")
+    host_shared_path = str(manifest.get("host_shared_path") or "")
+
+    problem_file_env = os.environ.get("BOARD_PROBLEM_FILE")
+    problem_path = (
+        Path(problem_file_env)
+        if problem_file_env
+        else (session_dir / "shared" / str(manifest.get("problem_file") or "problem.md"))
+    )
+    problem_body = problem_path.read_text(encoding="utf-8").strip() if problem_path.is_file() else ""
+    title = _derive_session_title(problem_body, f"Session {sid}")
+
+    catalog = load_catalog()
+    now = utc_now_iso()
+    with db.transaction() as conn:
+        conn.execute(
+            """
+            INSERT INTO session_meta (
+                id, session_id, title, network_mode, status,
+                stall_nudge_armed, stall_nudged_at_post_id,
+                spend_alert_step_usd, last_alerted_milestone,
+                host_shared_path, created_at, updated_at
+            ) VALUES (1, ?, ?, ?, 'active', 1, NULL, ?, 0, ?, ?, ?)
+            """,
+            (sid, title, network_mode, cfg.spend_alert_step_usd, host_shared_path, now, now),
+        )
+        for item in manifest.get("agents", []):
+            name = str(item["name"])
+            alias = str(item["model_alias"])
+            effort = str(item["reasoning_effort"])
+            token_hash = str(item.get("token_hash") or "")
+            resolved = catalog.resolve(alias, effort_override=effort)
+            conn.execute(
+                """
+                INSERT INTO agents (
+                    name, model_alias, display_name, provider_route, freehand_provider,
+                    model_id, reasoning_effort, context_window, state, container_id,
+                    container_alive, token_hash, openrouter_session_uuid,
+                    turn_number, last_seen_board_post_id, last_status_shared_seq,
+                    wake_in_flight_seq, wake_pending_post_ids_json, wake_pending_dm_ids_json,
+                    created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'idle', '', 1, ?, ?, 0, 0, 0, 0, '[]', '[]', ?)
+                """,
+                (
+                    name,
+                    resolved.model_alias,
+                    resolved.display_name,
+                    resolved.provider_route,
+                    resolved.freehand_provider,
+                    resolved.model_id,
+                    resolved.reasoning_effort,
+                    resolved.context_window,
+                    token_hash,
+                    str(uuid.uuid4()),
+                    now,
+                ),
+            )
+
+    if problem_body:
+        engine.post_from_user(problem_body)
+
+
+def _write_container_session_secret(secret: str, key_socket: Path | None) -> None:
+    """Write `session_secret` strictly inside the server container's private `/run/board-harness` dir (0600)."""
+    run_dir = key_socket.parent if key_socket is not None else Path("/run/board-harness")
+    if not run_dir.is_dir():
+        return
+    secret_path = run_dir / "session_secret"
+    fd = os.open(str(secret_path), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        os.write(fd, (secret + "\n").encode("utf-8"))
+    finally:
+        os.close(fd)
+    os.chmod(secret_path, 0o600)
 
 
 def export_openapi_schema(path: Path | str) -> dict[str, Any]:
@@ -196,6 +297,8 @@ def build_runtime_app(
         meta = db.query_one("SELECT id FROM session_meta WHERE id = 1")
         if meta is not None:
             engine.resume_session()
+    else:
+        _bootstrap_from_launcher_manifest(db=db, engine=engine, session_dir=session_dir, cfg=cfg)
 
     required_keys = _required_key_envs_from_db(db)
     vault, proxy, http_client = _try_wire_proxy_stack(
@@ -302,6 +405,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     key_socket = Path(args.key_socket) if args.key_socket else None
     static_dir = Path(args.static_dir) if args.static_dir else None
+    _write_container_session_secret(session_secret, key_socket)
 
     app = build_runtime_app(
         session_dir=Path(args.session_dir),

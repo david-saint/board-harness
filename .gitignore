@@ -11,6 +11,7 @@ __pycache__/
 web/node_modules/
 web/dist/
 web/.vite/
+*.tsbuildinfo
 
 # Local sessions, scratch, and macOS metadata
 .DS_Store

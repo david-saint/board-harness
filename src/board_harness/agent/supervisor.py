@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import contextlib
 import os
+import shutil
 import signal
 import subprocess
 import sys
@@ -205,7 +206,12 @@ def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     server_url = os.environ["BOARD_SERVER_URL"]
     token = os.environ["BOARD_PROXY_TOKEN"]
-    wrapper_argv = args if args else [sys.executable, "-m", "board_harness.agent.wrapper"]
+    default_wrapper = (
+        ["board-harness-wrapper"]
+        if shutil.which("board-harness-wrapper")
+        else [sys.executable, "-m", "board_harness.agent.wrapper"]
+    )
+    wrapper_argv = args if args else default_wrapper
     return run_supervisor(wrapper_argv, server_url=server_url, token=token)
 
 

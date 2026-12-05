@@ -6,11 +6,13 @@ import os
 import re
 import sys
 from collections.abc import Mapping, Sequence
+from pathlib import Path
 from typing import Any
 
 import httpx
 
 _RANGE_RE = re.compile(r"^(\d+)(?:-(\d+))?$")
+_CONTAINER_SECRET_PATH = Path("/run/board-harness/session_secret")
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -42,6 +44,9 @@ def _build_parser() -> argparse.ArgumentParser:
 
     p_unpause = sub.add_parser("unpause", help="Unpause one agent or the whole session.")
     p_unpause.add_argument("agent", nargs="?", help="Optional target agent name.")
+
+    p_restart = sub.add_parser("restart", help="Restart a failed agent.")
+    p_restart.add_argument("agent", help="Target agent name.")
 
     sub.add_parser("open", help="Mint a fresh single-use web UI link.")
     sub.add_parser("stop", help="Stop the running session cleanly.")
@@ -198,6 +203,14 @@ def _run_command(
         print(f"Unpaused {args.agent}" if args.agent else "Unpaused session")
         return 0
 
+    if cmd == "restart":
+        resp = http.post(f"/api/agents/{args.agent}/restart", headers=headers)
+        if resp.status_code != 200:
+            print(f"Error: {_error_detail(resp, secret)}", file=sys.stderr)
+            return 1
+        print(f"Restarted {args.agent}")
+        return 0
+
     if cmd == "open":
         resp = http.post("/api/auth/nonce", headers=headers)
         if resp.status_code != 200:
@@ -233,6 +246,8 @@ def main(
 
     environ = os.environ if env is None else env
     secret = environ.get("BOARD_HARNESS_SESSION_SECRET", "").strip()
+    if not secret and env is None and _CONTAINER_SECRET_PATH.is_file():
+        secret = _CONTAINER_SECRET_PATH.read_text(encoding="utf-8").strip()
     if not secret:
         print(
             "Error: BOARD_HARNESS_SESSION_SECRET is not set in the environment.",

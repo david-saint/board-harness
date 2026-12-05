@@ -1,0 +1,13 @@
+.git/
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.worktrees/
+__pycache__/
+*.py[cod]
+web/node_modules/
+web/dist/
+design/
+tests/
+.DS_Store
