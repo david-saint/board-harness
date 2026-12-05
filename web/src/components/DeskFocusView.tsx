@@ -733,9 +733,9 @@ export function DeskFocusView({
                 value={dmDraft}
                 onChange={setDmDraft}
                 onSubmit={() => void submitDm()}
-                placeholder={`Only ${agent.name} sees this.`}
+                placeholder={`Message ${agent.name} directly`}
                 disabled={isFailed || stopping || dmSending}
-                minRows={3}
+                minRows={1}
                 validMentions={agentNames}
               />
               <span className="msg-key-wrap">
@@ -749,9 +749,7 @@ export function DeskFocusView({
                 </button>
                 <span className="msg-key-tooltip" role="tooltip">
                   Send to {agent.name}
-                  <kbd className="msg-key-kbd" aria-hidden="true">
-                    <ReturnKeyIcon size={11} />
-                  </kbd>
+                  <kbd className="msg-key-kbd">Return</kbd>
                 </span>
               </span>
             </div>

@@ -242,10 +242,10 @@
   background: var(--bg);
 }
 
-/* Floating cut-off next pill button over right edge */
+/* Floating cut-off navigation pill buttons over left and right edges */
+.prev-pill,
 .next-pill {
   position: absolute;
-  right: 20px;
   top: 47%;
   transform: translateY(-50%);
   z-index: 4;
@@ -253,7 +253,6 @@
   align-items: center;
   gap: 8px;
   height: 42px;
-  padding: 0 14px 0 16px;
   border-radius: 21px;
   background: var(--ink);
   color: var(--onink);
@@ -261,6 +260,20 @@
   font-weight: 500;
   box-shadow: 0 6px 18px rgba(40, 30, 15, 0.18);
   transition: transform 140ms ease, opacity 140ms ease;
+}
+
+.prev-pill {
+  left: 20px;
+  padding: 0 16px 0 14px;
+}
+
+.next-pill {
+  right: 20px;
+  padding: 0 14px 0 16px;
+}
+
+.prev-pill:hover {
+  transform: translateY(-50%) translateX(-2px);
 }
 
 .next-pill:hover {
@@ -799,6 +812,23 @@
   display: grid;
   border-radius: var(--radius);
   background: var(--bg);
+  overflow-y: auto;
+  transition: background-color 120ms ease;
+}
+
+.msg-field-wrap.has-text,
+.msg-field-wrap.is-expanded {
+  background: #fcfaf6;
+}
+
+.msg-field-wrap.is-single {
+  min-height: 44px;
+  max-height: 164px;
+}
+
+.msg-field-wrap.is-multi {
+  min-height: 88px;
+  max-height: 184px;
 }
 
 .msg-field-backdrop,
@@ -815,26 +845,24 @@
   box-sizing: border-box;
   margin: 0;
   width: 100%;
+  overflow: hidden;
 }
 
 .msg-field-wrap.is-single .msg-field-backdrop,
 .msg-field-wrap.is-single .msg-field-input {
   padding: 10px 12px;
   min-height: 44px;
-  max-height: 136px;
 }
 
 .msg-field-wrap.is-multi .msg-field-backdrop,
 .msg-field-wrap.is-multi .msg-field-input {
   padding: 11px 13px;
   min-height: 88px;
-  max-height: 184px;
 }
 
 .msg-field-backdrop {
   pointer-events: none;
   color: var(--ink);
-  overflow: hidden;
 }
 
 .msg-field-placeholder {
@@ -857,11 +885,11 @@
 
 .msg-field-input {
   resize: none;
+  height: 100%;
   background: transparent;
   color: transparent;
   caret-color: var(--ink);
   outline: none;
-  overflow-y: auto;
 }
 
 .msg-field-input::placeholder {
@@ -873,9 +901,9 @@
   color: transparent;
 }
 
+.msg-field-input:focus,
 .msg-field-input:focus-visible {
-  outline: 2px solid var(--amber);
-  outline-offset: 0;
+  outline: none;
 }
 
 .msg-tray-bar {
@@ -940,16 +968,16 @@
 }
 
 .msg-key.is-raised {
-  background: var(--bg);
+  background: #fcfaf6;
   border: 1px solid var(--rule);
   border-bottom: 1.5px solid var(--key-edge);
-  box-shadow: 0 1px 0 var(--key-edge);
+  box-shadow: 0 1px 2px rgba(40, 30, 15, 0.08);
   color: var(--ink);
   cursor: pointer;
 }
 
 .msg-key.is-raised:hover {
-  background: #fbf8f3;
+  background: #ffffff;
 }
 
 .msg-key.is-raised:active {
@@ -992,30 +1020,33 @@
   z-index: 12;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 5px 9px;
-  border-radius: 6px;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 7px;
   background: var(--ink);
   color: var(--onink);
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 500;
   white-space: nowrap;
   pointer-events: none;
   opacity: 0;
   transform: translateY(2px);
   transition: opacity 120ms ease, transform 120ms ease;
-  box-shadow: 0 4px 12px rgba(31, 27, 22, 0.22);
+  box-shadow: 0 4px 14px rgba(31, 27, 22, 0.24);
 }
 
 .msg-key-kbd {
-  display: inline-grid;
-  place-items: center;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 3px;
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 6px;
   border-radius: 4px;
-  background: rgba(246, 242, 234, 0.16);
-  font-family: var(--sans);
+  border: 1px solid rgba(246, 242, 234, 0.28);
+  background: rgba(246, 242, 234, 0.08);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--onink);
 }
 
 .msg-key-wrap:hover .msg-key-tooltip,

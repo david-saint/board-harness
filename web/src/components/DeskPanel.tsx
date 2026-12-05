@@ -655,9 +655,7 @@ export function DeskPanel({
                 </button>
                 <span className="msg-key-tooltip" role="tooltip">
                   Send to {agent.name}
-                  <kbd className="msg-key-kbd" aria-hidden="true">
-                    <ReturnKeyIcon size={11} />
-                  </kbd>
+                  <kbd className="msg-key-kbd">Return</kbd>
                 </span>
               </span>
             </div>

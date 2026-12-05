@@ -30,7 +30,7 @@ import { FolderFocusView } from "./components/FolderFocusView";
 import { FolderPanel } from "./components/FolderPanel";
 import { Header } from "./components/Header";
 import type { NotificationControlState } from "./components/Header";
-import { ArrowRightIcon } from "./components/Icons";
+import { ArrowLeftIcon, ArrowRightIcon } from "./components/Icons";
 import { PositionStrip } from "./components/PositionStrip";
 import type { StripPanelMeta } from "./components/PositionStrip";
 import { SlimTab } from "./components/SlimTab";
@@ -495,6 +495,7 @@ export function App() {
     activePanelId,
     canMoveLeft,
     canMoveRight,
+    cutOffLeftPanels,
     cutOffRightPanels,
   } = useMemo(() => {
     if (panels.length === 0 || totalWidth === 0) {
@@ -504,6 +505,7 @@ export function App() {
         activePanelId: "board",
         canMoveLeft: false,
         canMoveRight: false,
+        cutOffLeftPanels: [] as StripPanelMeta[],
         cutOffRightPanels: [] as StripPanelMeta[],
       };
     }
@@ -516,6 +518,7 @@ export function App() {
         activePanelId: focused.id,
         canMoveLeft: focusedIndex > 0,
         canMoveRight: focusedIndex < panels.length - 1,
+        cutOffLeftPanels: [] as StripPanelMeta[],
         cutOffRightPanels: [] as StripPanelMeta[],
       };
     }
@@ -527,6 +530,16 @@ export function App() {
     // Active panel is the leftmost panel mostly visible
     const active =
       panels.find((p) => p.offset + p.width * 0.5 > rowScrollLeft) ?? panels[0];
+
+    // Panels cut off or off-screen to the left (hide once a meaningful slice is already interactive)
+    const cutOffLeft = panels.filter((p) => {
+      if (p.offset >= rowScrollLeft - 8) return false;
+      const visiblePx = Math.max(
+        0,
+        Math.min(p.offset + p.width, viewRight) - Math.max(p.offset, rowScrollLeft),
+      );
+      return visiblePx < Math.min(p.width * 0.5, 220);
+    });
 
     // Panels cut off or off-screen to the right (hide once a meaningful slice is already interactive)
     const cutOff = panels.filter((p) => {
@@ -544,6 +557,7 @@ export function App() {
       activePanelId: active.id,
       canMoveLeft: rowScrollLeft > 4,
       canMoveRight: viewRight < totalWidth - 4,
+      cutOffLeftPanels: cutOffLeft,
       cutOffRightPanels: cutOff,
     };
   }, [panels, totalWidth, focusedIndex, rowScrollLeft, rowClientWidth]);
@@ -796,6 +810,14 @@ export function App() {
       ? snapshot.agents.find((a) => a.name === focusedPanel.name) ?? null
       : null;
 
+  const cutOffLeftNames = cutOffLeftPanels.map((p) =>
+    p.kind === "board" ? "board" : p.kind === "folder" ? "folder" : p.name,
+  );
+  const cutOffLeftLabel =
+    cutOffLeftNames.length <= 3
+      ? cutOffLeftNames.join(", ")
+      : `+${cutOffLeftNames.length - 2}, ${cutOffLeftNames.slice(-2).join(", ")}`;
+
   const cutOffNames = cutOffRightPanels.map((p) =>
     p.kind === "folder" ? "folder" : p.name,
   );
@@ -887,6 +909,23 @@ export function App() {
                 onOpenFolderFocus={openFolderFocus}
               />
             </div>
+
+            {cutOffLeftPanels.length > 0 && (
+              <button
+                type="button"
+                className="prev-pill"
+                aria-label={`Move left to ${cutOffLeftPanels[cutOffLeftPanels.length - 1].name}`}
+                onClick={() =>
+                  scrollRowToOffset(
+                    cutOffLeftPanels[cutOffLeftPanels.length - 1].offset,
+                    true,
+                  )
+                }
+              >
+                <ArrowLeftIcon size={17} />
+                {cutOffLeftLabel}
+              </button>
+            )}
 
             {cutOffRightPanels.length > 0 && (
               <button

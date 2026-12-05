@@ -105,9 +105,12 @@ export function RichMessageField({
     }
   };
 
+  const hasText = value.length > 0;
+  const isExpanded = value.includes("\n") || value.length > 42;
+
   return (
     <div
-      className={`msg-field-wrap${minRows === 1 ? " is-single" : " is-multi"}${disabled ? " is-disabled" : ""}`}
+      className={`msg-field-wrap${minRows === 1 ? " is-single" : " is-multi"}${hasText ? " has-text" : ""}${isExpanded ? " is-expanded" : ""}${disabled ? " is-disabled" : ""}`}
     >
       <div ref={backdropRef} className="msg-field-backdrop" aria-hidden="true">
         {value.length === 0 ? (
@@ -126,7 +129,7 @@ export function RichMessageField({
                 </mark>
               ),
             )}
-            {/* Trailing space preserves empty trailing newline height in grid mirror */}
+            {/* Trailing zero-width space preserves empty trailing newline height in grid mirror */}
             {value.endsWith("\n") ? "\u200b" : ""}
           </>
         )}
