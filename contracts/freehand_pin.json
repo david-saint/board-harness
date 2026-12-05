@@ -1,0 +1,17 @@
+{
+  "package": "freehand-ai",
+  "version": "0.1.2",
+  "repository": "https://github.com/microsoft/FreeHand",
+  "commit": "d42794b1903104f704fc5a17cf16b3587ca9313f",
+  "anthropic_sdk_spec": "anthropic>=1.13,<2",
+  "prompt_resource": "freehand/prompt.md",
+  "expected_closing_sentence": "When the task is done, reply without calling a tool: that reply ends the task, so say what was produced and where.",
+  "replacement_closing_sentence": "A reply without a tool call ends your turn.",
+  "status_line_extension_seam": "freehand.runtime.agent.Agent.status_line",
+  "notes": [
+    "Agent.run_turn calls status_line() twice per turn (transcript note + harness.log); wrapper MUST cache the fetched suffix per turn number so server read/shared cursors advance only once.",
+    "Agent exposes pre_bash_hook(cmd) and post_bash_hook(cmd, rc, dur) directly for pre/post /shared (mtime_ns, size) snapshots.",
+    "Anthropic adapter uses client.beta.messages.stream targeting POST {api_base}/v1/messages?beta=true; proxy MUST preserve query strings and anthropic-version/anthropic-beta headers.",
+    "OpenRouter agents behind a non-openrouter.ai proxy host MUST set reasoning_effort=None and request_extra={'reasoning': {'effort': effort}} plus send_reasoning=True so Freehand emits OpenRouter's exact reasoning shape without duplicate reasoning_effort."
+  ]
+}

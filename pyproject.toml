@@ -1,0 +1,69 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "board-harness"
+version = "0.1.0"
+description = "Docker-isolated multi-agent message-board harness on Microsoft Freehand."
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115,<1",
+    "uvicorn>=0.32,<1",
+    "httpx>=0.27,<1",
+    "pydantic>=2.9,<3",
+    "freehand-ai==0.1.2",
+    "anthropic>=1.13,<2",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "hypothesis>=6.112",
+    "ruff>=0.8",
+    "mypy>=1.13",
+    "anyio>=4.6",
+]
+
+[project.scripts]
+board-harness-server = "board_harness.server.main:main"
+board-harness-cli = "board_harness.cli.session_cli:main"
+board-harness-helper = "board_harness.launcher.helper:main"
+board-harness-supervisor = "board_harness.agent.supervisor:main"
+board-harness-wrapper = "board_harness.agent.wrapper:main"
+board = "board_harness.agent.board_cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/board_harness"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+markers = [
+    "docker: tests that require a running Docker daemon",
+    "live_canary: live provider smoke tests using real API keys",
+]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 110
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = ["E501"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = false
+warn_unused_ignores = true
+warn_return_any = false
+disallow_untyped_defs = true
+mypy_path = "src"
+packages = ["board_harness"]
+
+[[tool.mypy.overrides]]
+module = ["freehand.*", "anthropic.*"]
+ignore_missing_imports = true

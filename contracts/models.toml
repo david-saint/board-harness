@@ -1,0 +1,59 @@
+# Canonical model catalogue for board-harness.
+# Add new models here; every entry maps a short alias to its exact upstream route,
+# model ID, Freehand runtime provider, default reasoning effort, and host env key variable.
+
+[models.opus]
+aliases = ["claude-opus-5-5", "opus-5.5", "opus5.5"]
+display_name = "Claude Opus 5.5"
+default_lineup = true
+provider_route = "anthropic"
+freehand_provider = "anthropic"
+model_id = "claude-opus-5-5"
+upstream_base_url = "https://api.anthropic.com"
+inference_path = "/v1/messages"
+key_env = "ANTHROPIC_API_KEY"
+default_effort = "high"
+allowed_efforts = ["low", "medium", "high", "xhigh", "max"]
+context_window = 1000000
+
+[models.gemini]
+aliases = ["gemini-4-neon", "neon"]
+display_name = "Gemini 4 Neon"
+default_lineup = true
+provider_route = "gemini"
+freehand_provider = "openai-chat"
+model_id = "gemini-4-neon"
+upstream_base_url = "https://generativelanguage.googleapis.com/v1beta/openai"
+inference_path = "/chat/completions"
+key_env = "GEMINI_API_KEY"
+default_effort = "high"
+allowed_efforts = ["low", "medium", "high", "xhigh"]
+context_window = 1048576
+
+[models.gpt-6-1]
+aliases = ["gpt-6.1", "gpt-6.1-sol", "openai/gpt-6.1-sol", "sol-6.1"]
+display_name = "GPT-6.1 Sol"
+default_lineup = false
+provider_route = "openrouter"
+freehand_provider = "openai-chat"
+model_id = "openai/gpt-6.1-sol"
+upstream_base_url = "https://openrouter.ai/api/v1"
+inference_path = "/chat/completions"
+key_env = "OPENROUTER_API_KEY"
+default_effort = "high"
+allowed_efforts = ["low", "medium", "high", "xhigh"]
+context_window = 500000
+
+[models.gpt-6-2]
+aliases = ["gpt-6.2", "gpt-6.2-sol", "openai/gpt-6.2-sol", "sol-6.2"]
+display_name = "GPT-6.2 Sol"
+default_lineup = false
+provider_route = "openrouter"
+freehand_provider = "openai-chat"
+model_id = "openai/gpt-6.2-sol"
+upstream_base_url = "https://openrouter.ai/api/v1"
+inference_path = "/chat/completions"
+key_env = "OPENROUTER_API_KEY"
+default_effort = "high"
+allowed_efforts = ["low", "medium", "high", "xhigh"]
+context_window = 1050000
