@@ -1,0 +1,49 @@
+<fragment name="lantern" label="lantern, drawn as an old hand lantern standing unlit" sun="205,128,88">
+<defs>
+<linearGradient id="lantern-fount" gradientUnits="userSpaceOnUse" x1="146" y1="0" x2="264" y2="0"><stop offset="0" stop-color="#0073ff"/><stop offset="0.2" stop-color="#00e0ff"/><stop offset="0.42" stop-color="#0073ff"/><stop offset="0.8" stop-color="#000dff"/><stop offset="1" stop-color="#0040ff"/></linearGradient>
+<linearGradient id="lantern-cap" gradientUnits="userSpaceOnUse" x1="158" y1="0" x2="252" y2="0"><stop offset="0" stop-color="#0080ff"/><stop offset="0.24" stop-color="#00e6ff"/><stop offset="0.46" stop-color="#0073ff"/><stop offset="0.8" stop-color="#000aff"/><stop offset="1" stop-color="#0033ff"/></linearGradient>
+<linearGradient id="lantern-band" gradientUnits="userSpaceOnUse" x1="152" y1="0" x2="258" y2="0"><stop offset="0" stop-color="#0038ff"/><stop offset="0.22" stop-color="#0094ff"/><stop offset="0.5" stop-color="#001fff"/><stop offset="1" stop-color="#0000ff"/></linearGradient>
+<linearGradient id="lantern-glass" gradientUnits="userSpaceOnUse" x1="150" y1="0" x2="260" y2="0"><stop offset="0" stop-color="#00b2ff"/><stop offset="0.15" stop-color="#00f0ff"/><stop offset="0.5" stop-color="#00e0ff"/><stop offset="0.85" stop-color="#00a8ff"/><stop offset="1" stop-color="#0073ff"/></linearGradient>
+<linearGradient id="lantern-burner" gradientUnits="userSpaceOnUse" x1="178" y1="0" x2="232" y2="0"><stop offset="0" stop-color="#0047ff"/><stop offset="0.28" stop-color="#0099ff"/><stop offset="0.6" stop-color="#0019ff"/><stop offset="1" stop-color="#0000ff"/></linearGradient>
+</defs>
+<ellipse cx="208" cy="266" rx="84" ry="8" fill="url(#shadowg)"/>
+<path d="M150,226 L150,258 C150,266 260,266 260,258 L260,226 Z" fill="url(#lantern-fount)"/>
+<path d="M145,256 C145,250 265,250 265,256 L265,262 C265,271 145,271 145,262 Z" fill="url(#lantern-band)"/>
+<path d="M147,256 C160,252 250,252 263,256" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M152,240 C170,247 240,247 258,240" fill="none" stroke="#000dff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M260,232 L272,232 L272,238 L260,238 Z" fill="#0026ff"/>
+<ellipse cx="274" cy="235" rx="4.5" ry="8" fill="#004dff"/>
+<ellipse cx="273" cy="232" rx="2" ry="3" fill="#ffffff"/>
+<path d="M164,216 C150,196 146,170 152,150 C155,142 160,138 164,136 L246,136 C250,138 255,142 258,150 C264,170 260,196 246,216 Z" fill="url(#lantern-glass)"/>
+<path d="M176,216 C176,202 186,194 198,192 L212,192 C224,194 234,202 234,216 Z" fill="url(#lantern-burner)"/>
+<path d="M184,198 C190,194 220,194 226,198 L224,202 C214,199 196,199 186,202 Z" fill="#000dff"/>
+<path d="M197,192 L213,192 L213,176 L197,176 Z" fill="url(#lantern-burner)"/>
+<path d="M195,176 L215,176 L215,171 L195,171 Z" fill="#0000ff"/>
+<path d="M184,210 C186,204 190,201 195,200" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M246,136 C250,138 255,142 258,150 C264,170 260,196 246,216 L240,216 C252,196 255,170 250,150 C248,144 245,140 240,136 Z" fill="#0061ff"/>
+<path d="M166,148 C160,166 160,190 168,206" fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M177,146 C173,160 173,174 175,186" fill="none" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M236,150 C240,164 240,178 237,190" fill="none" stroke="#00faff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M168,134 C148,160 148,192 168,218" fill="none" stroke="#000dff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M242,134 C262,160 262,192 242,218" fill="none" stroke="#0000ff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M186,134 C181.82,160 181.82,192 186,218" fill="none" stroke="#0019ff" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M224,134 C228.18,160 228.18,192 224,218" fill="none" stroke="#0019ff" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M186,140 C182,156 182,170 183,182" fill="none" stroke="#0099ff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M156,214 C156,210 254,210 254,214 L254,226 C254,230 156,230 156,226 Z" fill="url(#lantern-band)"/>
+<path d="M158,214.5 C180,212.5 230,212.5 252,214.5" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M158,124 C158,120 252,120 252,124 L252,136 C252,140 158,140 158,136 Z" fill="url(#lantern-band)"/>
+<path d="M160,124.5 C180,122.5 230,122.5 250,124.5" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M160,124 C164,112 178,102 192,98 L218,98 C232,102 246,112 250,124 C230,128 180,128 160,124 Z" fill="url(#lantern-cap)"/>
+<ellipse cx="176" cy="114" rx="3.2" ry="4.4" fill="#ffffff"/>
+<ellipse cx="192" cy="114" rx="4" ry="4.4" fill="#ffffff"/>
+<ellipse cx="205" cy="114" rx="4.2" ry="4.4" fill="#ffffff"/>
+<ellipse cx="218" cy="114" rx="4" ry="4.4" fill="#ffffff"/>
+<ellipse cx="232" cy="114" rx="3.2" ry="4.4" fill="#ffffff"/>
+<path d="M166,121 C180,108 190,102 196,100" fill="none" stroke="#00ffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M190,98 L190,84 L220,84 L220,98 Z" fill="url(#lantern-cap)"/>
+<path d="M180,86 C180,78 230,78 230,86 C230,90 180,90 180,86 Z" fill="url(#lantern-band)"/>
+<path d="M184,82.5 C194,79.5 216,79.5 226,82.5" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="205" cy="66" r="12" fill="none" stroke="#000dff" stroke-width="6"/>
+<path d="M196,59 C199,56 203,55 206,55" fill="none" stroke="#00bfff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M200,78 L210,78 L209,82 L201,82 Z" fill="#0000ff"/>
+</fragment>

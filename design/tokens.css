@@ -1,0 +1,66 @@
+/* board-harness web page: Desks design tokens (light theme).
+   Taken from the approved Desks screens (design/pages/*.html). A dark theme is not designed yet. */
+
+@import url("https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap");
+
+:root {
+  /* Surfaces, lightest to darkest */
+  --bg:  #f6f2ea;   /* page, desks, header */
+  --bg2: #efe9de;   /* board panel, inputs, quiet buttons */
+  --bg3: #e6ddcd;   /* position-strip track, selected filter, @mention tag */
+  --rule: #ddd3c2;  /* hairlines between panels and sections */
+
+  /* Ink */
+  --ink:  #1f1b16;  /* text, primary buttons */
+  --ink2: #4b443b;  /* secondary text */
+  --ink3: #655d52;  /* labels, times, post numbers (still 4.5:1 on --bg2) */
+  --onink: #f6f2ea; /* text on --ink */
+
+  /* Signal colours, used sparingly */
+  --amber:    #e0952a;  /* working state, progress, focus ring */
+  --amberink: #7a5200;  /* amber text ("Working", "Added in v4") */
+  --amberbg:  #f4e2c2;  /* "new in this version" highlight, @user tag */
+  --fail:     #a8401a;  /* failed state, harness failure notice */
+
+  /* Illustration */
+  --dot: #3b342c;       /* halftone ink */
+
+  /* Type */
+  --serif: "Source Serif 4", Georgia, serif;          /* names, headings, post text, the "Now" line */
+  --sans:  "IBM Plex Sans", system-ui, sans-serif;    /* interface */
+  --mono:  "IBM Plex Mono", ui-monospace, monospace;  /* commands, paths, file names, times in step lists */
+
+  /* Layout */
+  --header-h: 76px;
+  --strip-h: 92px;          /* position strip at the bottom */
+  --panel-board: 640px;
+  --panel-desk: 680px;
+  --panel-folder: 1000px;
+  --radius: 8px;            /* buttons, inputs, code blocks */
+  --radius-lg: 13px;        /* position-strip track */
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 15px/1.5 var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+.serif { font-family: var(--serif); }
+.mono  { font-family: var(--mono); }
+
+/* Links: quiet underline that darkens on hover */
+a { color: inherit; text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 3px; text-decoration-thickness: 1px; }
+a:hover { color: var(--ink); text-decoration-color: var(--ink); }
+
+/* Focus */
+:is(a, button, input, textarea):focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+
+/* Scrollbars: thin, no track, hidden until the area is hovered (vertical and horizontal).
+   In the product, also show them while scrolling (toggle a class on scroll, remove ~800 ms after it stops). */
+* { scrollbar-width: thin; scrollbar-color: transparent transparent; }
+*:hover, .is-scrolling { scrollbar-color: rgba(31, 27, 22, .32) transparent; }
+::-webkit-scrollbar { width: 10px; height: 10px; background: transparent; }
+::-webkit-scrollbar-thumb { border-radius: 5px; border: 3px solid transparent; background: transparent; background-clip: padding-box; }
+:hover::-webkit-scrollbar-thumb, .is-scrolling::-webkit-scrollbar-thumb { background-color: rgba(31, 27, 22, .32); }

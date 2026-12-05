@@ -1,0 +1,23 @@
+# Python / uv
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Node / Web UI
+web/node_modules/
+web/dist/
+web/.vite/
+
+# Local sessions, scratch, and macOS metadata
+.DS_Store
+.worktrees/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+.env
+.env.*

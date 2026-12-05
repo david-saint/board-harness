@@ -1,0 +1,34 @@
+<fragment name="kettle" label="kettle, drawn as an old stovetop kettle with a curved spout and a bail handle" sun="200,118,90">
+<defs>
+<linearGradient id="kettle-body" gradientUnits="userSpaceOnUse" x1="110" y1="0" x2="292" y2="0"><stop offset="0" stop-color="#0060ff"/><stop offset="0.09" stop-color="#0028ff"/><stop offset="0.19" stop-color="#00a8ff"/><stop offset="0.3" stop-color="#00f4ff"/><stop offset="0.44" stop-color="#00b8ff"/><stop offset="0.62" stop-color="#0060ff"/><stop offset="0.84" stop-color="#000cff"/><stop offset="0.94" stop-color="#0018ff"/><stop offset="1" stop-color="#0048ff"/></linearGradient>
+<linearGradient id="kettle-shade" gradientUnits="userSpaceOnUse" x1="0" y1="150" x2="0" y2="266"><stop offset="0" stop-color="#ffffff" stop-opacity="0.3"/><stop offset="0.3" stop-color="#ffffff" stop-opacity="0"/><stop offset="0.62" stop-color="#0000ff" stop-opacity="0"/><stop offset="1" stop-color="#0000ff" stop-opacity="0.45"/></linearGradient>
+<linearGradient id="kettle-lidg" gradientUnits="userSpaceOnUse" x1="156" y1="0" x2="246" y2="0"><stop offset="0" stop-color="#0040ff"/><stop offset="0.18" stop-color="#00b0ff"/><stop offset="0.32" stop-color="#00f4ff"/><stop offset="0.5" stop-color="#0098ff"/><stop offset="0.8" stop-color="#0014ff"/><stop offset="1" stop-color="#0030ff"/></linearGradient>
+<linearGradient id="kettle-spout" gradientUnits="userSpaceOnUse" x1="300" y1="150" x2="350" y2="240"><stop offset="0" stop-color="#0070ff"/><stop offset="0.55" stop-color="#0028ff"/><stop offset="1" stop-color="#0006ff"/></linearGradient>
+<linearGradient id="kettle-grip" gradientUnits="userSpaceOnUse" x1="0" y1="56" x2="0" y2="78"><stop offset="0" stop-color="#00b0ff"/><stop offset="0.45" stop-color="#0060ff"/><stop offset="1" stop-color="#0010ff"/></linearGradient>
+<linearGradient id="kettle-knob" gradientUnits="userSpaceOnUse" x1="190" y1="106" x2="212" y2="124"><stop offset="0" stop-color="#00c0ff"/><stop offset="1" stop-color="#0010ff"/></linearGradient>
+</defs>
+<ellipse cx="206" cy="266" rx="118" ry="9" fill="url(#shadowg)"/>
+<path d="M160,154 A42,88 0 0 1 244,154" fill="none" stroke="#0018ff" stroke-width="9"/>
+<path d="M165,130 A37,66 0 0 1 176,92" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round"/>
+<rect x="172" y="56" width="60" height="22" rx="11" fill="url(#kettle-grip)"/>
+<path d="M184,62 L216,62" stroke="#ffffff" stroke-width="3.5" stroke-linecap="round"/>
+<rect x="165" y="57" width="10" height="20" rx="3" fill="#0008ff"/><rect x="229" y="57" width="10" height="20" rx="3" fill="#0008ff"/>
+<path d="M284,208 C302,198 312,180 318,164 C324,150 328,142 336,136 L350,146 C342,154 338,166 334,182 C328,212 314,240 288,252 Z" fill="url(#kettle-spout)"/>
+<path d="M294,203 C307,193 314,176 320,162 C324,152 328,146 334,141" fill="none" stroke="#ffffff" stroke-width="3.4" stroke-linecap="round"/>
+<ellipse cx="343" cy="141" rx="8.5" ry="3.8" transform="rotate(36 343 141)" fill="#0000ff"/>
+<path d="M282,206 C290,214 294,236 290,252 L284,254 C288,236 286,218 280,208 Z" fill="#0000ff"/>
+<path d="M152,150 C122,160 108,198 110,238 C111,254 122,264 138,266 L264,266 C280,264 291,254 292,238 C294,198 280,160 250,150 Z" fill="url(#kettle-body)"/>
+<path d="M152,150 C122,160 108,198 110,238 C111,254 122,264 138,266 L264,266 C280,264 291,254 292,238 C294,198 280,160 250,150 Z" fill="url(#kettle-shade)"/>
+<path d="M140,180 C133,200 133,226 139,246 C142,226 143,202 147,182 Z" fill="#ffffff"/>
+<ellipse cx="170" cy="164" rx="13" ry="4.2" transform="rotate(-18 170 164)" fill="#ffffff"/>
+<path d="M112,214 Q200,240 291,214" fill="none" stroke="#ffffff" stroke-width="3.2"/>
+<path d="M111,246 Q200,270 291,246 C289,258 278,266 264,266 L138,266 C124,266 113,258 111,246 Z" fill="#000cff"/>
+<path d="M126,254 Q160,262 190,264" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round"/>
+<ellipse cx="201" cy="152" rx="53" ry="9.5" fill="#000cff"/>
+<path d="M156,151 C158,124 244,124 246,151 C220,157 182,157 156,151 Z" fill="url(#kettle-lidg)"/>
+<path d="M150,151 C176,160 226,160 252,151" fill="none" stroke="#ffffff" stroke-width="3"/>
+<rect x="196" y="114" width="10" height="16" fill="#0010ff"/>
+<ellipse cx="201" cy="114" rx="12" ry="9" fill="url(#kettle-knob)"/>
+<circle cx="196" cy="111" r="3.2" fill="#ffffff"/>
+<path d="M153,145 L167,145 L169,161 L156,161 Z" fill="#0008ff"/><path d="M237,145 L251,145 L248,161 L235,161 Z" fill="#0008ff"/>
+</fragment>
