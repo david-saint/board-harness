@@ -6,6 +6,8 @@ build-backend = "hatchling.build"
 name = "board-harness"
 version = "0.1.0"
 description = "Docker-isolated multi-agent message-board harness on Microsoft Freehand."
+readme = "README.md"
+license = "Apache-2.0"
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.115,<1",
