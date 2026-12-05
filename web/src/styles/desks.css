@@ -2398,3 +2398,351 @@
     display: none;
   }
 }
+
+/* ───────────────────────── Phone (DESIGN.md "Phone (390 × 844)") ─────────────────────────
+   The row becomes swipeable cards with the neighbours peeking in, tabs on top, a
+   "Swipe sideways · n of 5" line under the card, and the message box for the card in
+   view fixed at the bottom (rendered into .phone-dock). Desktop rules are untouched. */
+
+/* Header: title, one summary line, and a menu holding Pause/Stop session */
+.desks-header-phone-meta,
+.desks-header-menu {
+  display: none;
+}
+
+.desks-header-actions {
+  display: contents;
+}
+
+.desks-page.is-phone .desks-header {
+  position: relative;
+  height: auto;
+  padding: 12px 12px 10px 20px;
+  gap: 8px;
+  border-bottom: 0;
+}
+
+.desks-page.is-phone .desks-header-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.desks-page.is-phone .desks-header-meta-sub,
+.desks-page.is-phone .desks-header-stats {
+  display: none;
+}
+
+.desks-page.is-phone .desks-header-h1 {
+  font-size: 19px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.desks-page.is-phone .desks-header-phone-meta {
+  display: block;
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--ink2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.desks-page.is-phone .desks-header-controls {
+  gap: 0;
+}
+
+.desks-page.is-phone .desks-header-controls .btn-icon {
+  width: 44px;
+  height: 44px;
+}
+
+.desks-page.is-phone .desks-header-menu {
+  display: grid;
+}
+
+.desks-page.is-phone .desks-header-actions {
+  display: none;
+}
+
+.desks-page.is-phone .desks-header-actions[data-open="true"] {
+  position: absolute;
+  top: calc(100% - 4px);
+  right: 12px;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: var(--bg);
+  box-shadow: 0 10px 28px rgba(40, 30, 15, 0.16);
+}
+
+.desks-page.is-phone .desks-header-actions .btn-quiet {
+  min-height: 44px;
+  justify-content: flex-start;
+  padding: 0 14px;
+  background: transparent;
+}
+
+.desks-page.is-phone .desks-header-actions .btn-quiet:hover:not(:disabled) {
+  background: var(--bg2);
+}
+
+/* Tabs */
+.phone-tabs {
+  flex: none;
+  display: flex;
+  gap: 4px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--rule);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.phone-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.phone-tab {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 44px;
+  padding: 0 8px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  font: inherit;
+  font-size: 14px;
+  color: var(--ink2);
+  cursor: pointer;
+}
+
+.phone-tab[aria-current="true"] {
+  color: var(--ink);
+  font-weight: 600;
+  border-bottom-color: var(--ink);
+}
+
+/* Cards */
+.desks-page.is-phone .desks-main {
+  background: var(--bg2);
+}
+
+.desks-page.is-phone .desks-row {
+  position: relative;
+  gap: 10px;
+  padding: 14px 30px 10px;
+  box-sizing: border-box;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+
+.desks-page.is-phone .desks-row::-webkit-scrollbar {
+  display: none;
+}
+
+.desks-page.is-phone .desks-row > .desks-panel {
+  width: calc(100vw - 60px);
+  height: 100%;
+  scroll-snap-align: center;
+  scroll-snap-stop: always;
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  background: var(--bg);
+  box-shadow: 0 1px 2px rgba(40, 30, 15, 0.05);
+}
+
+.desks-page.is-phone .board-panel {
+  padding: 20px 18px 0;
+}
+
+.desks-page.is-phone .board-panel .panel-h2 {
+  font-size: 26px;
+}
+
+.desks-page.is-phone .desks-row .board-composer,
+.desks-page.is-phone .desks-row .dm-inline-form {
+  display: none;
+}
+
+/* Desk card: compact head, the last two steps, then the latest reply */
+.desks-page.is-phone .desk-scroll {
+  padding: 18px 18px 16px;
+  gap: 18px;
+}
+
+.desks-page.is-phone .desk-head {
+  grid-template-columns: 96px 1fr;
+  gap: 14px;
+  align-items: start;
+}
+
+.desks-page.is-phone .desk-head .agent-portrait-wrap {
+  width: 96px;
+}
+
+.desks-page.is-phone .desk-name {
+  font-size: 26px;
+}
+
+.desks-page.is-phone .desk-controls {
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+}
+
+.desks-page.is-phone .desk-now-desc {
+  font-size: 21px;
+}
+
+.desks-page.is-phone .step-list > :nth-child(n + 3) {
+  display: none;
+}
+
+/* Folder card: one column */
+.desks-page.is-phone .folder-panel {
+  flex-direction: column;
+  gap: 20px;
+  padding: 20px 18px;
+  overflow-y: auto;
+}
+
+.desks-page.is-phone .folder-sidebar {
+  width: auto;
+}
+
+/* Under the cards: the swipe line, then the docked message box */
+.phone-swipe-bar {
+  flex: none;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  padding: 0 8px;
+  background: var(--bg2);
+  font-size: 13px;
+  color: var(--ink3);
+}
+
+.phone-swipe-side.is-end {
+  justify-self: end;
+}
+
+.phone-swipe-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 44px;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink2);
+  cursor: pointer;
+}
+
+.phone-dock {
+  flex: none;
+  padding: 10px 12px 14px;
+  border-top: 1px solid var(--rule);
+  background: var(--bg);
+}
+
+.phone-dock:empty {
+  display: none;
+}
+
+.phone-dock .board-composer {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.phone-dock .board-composer-label {
+  display: none;
+}
+
+.phone-dock .dm-hint,
+.phone-dock .board-composer-hint {
+  display: none;
+}
+
+.phone-dock .msg-to-toggles {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+/* An opened desk or folder on phone: full width, no slim tabs */
+.desks-page.is-phone .slim-tab {
+  display: none;
+}
+
+/* Phone refinements: compact desk head, one-line docked post box, filters on one line */
+.desks-page.is-phone .desk-head {
+  grid-template-columns: 96px minmax(0, 1fr);
+  column-gap: 14px;
+  row-gap: 2px;
+  align-items: start;
+}
+
+.desks-page.is-phone .desk-head > .agent-portrait-wrap {
+  grid-row: 1 / span 3;
+  align-self: center;
+}
+
+.desks-page.is-phone .desk-head-info {
+  display: contents;
+}
+
+.desks-page.is-phone .desk-model-line,
+.desks-page.is-phone .desk-state-line {
+  font-size: 13px;
+}
+
+.desks-page.is-phone .desk-controls {
+  grid-column: 1 / -1;
+  margin-top: 12px;
+  flex-wrap: nowrap;
+}
+
+.phone-dock .msg-field-wrap.is-multi,
+.phone-dock .msg-field-wrap.is-multi .msg-field-backdrop,
+.phone-dock .msg-field-wrap.is-multi .msg-field-input {
+  min-height: 44px;
+}
+
+.phone-dock .msg-field-wrap.is-multi .msg-field-backdrop,
+.phone-dock .msg-field-wrap.is-multi .msg-field-input {
+  padding: 10px 12px;
+}
+
+.phone-dock .msg-tray-bar {
+  flex-wrap: nowrap;
+}
+
+.phone-dock .msg-to-toggles {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: nowrap;
+}
+
+.desks-page.is-phone .member-filter-btn {
+  padding: 0 7px;
+}
+
+.desks-page.is-phone .desk-open-link {
+  white-space: nowrap;
+}
+
+.phone-dock .msg-to-label {
+  display: none;
+}
+
+.phone-dock .msg-to-toggle {
+  padding: 0 6px;
+}

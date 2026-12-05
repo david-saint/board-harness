@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
+import { createPortal } from "react-dom";
 import type { AgentStepView, AgentView, PublicAgentState } from "../api/types";
 import {
   extractProgressPercent,
@@ -42,6 +43,8 @@ interface DeskPanelProps {
   onOpenDesk: (name: string) => void;
   onJumpToPost: (postId: number) => void;
   onOpenSharedFile: (path: string) => void;
+  /** Phone: render the message box into this dock (fixed under the cards) instead of inline. */
+  dockTarget?: HTMLElement | null;
 }
 
 export function getDmHint(name: string, state: PublicAgentState): string {
@@ -103,6 +106,7 @@ export function DeskPanel({
   onOpenDesk,
   onJumpToPost,
   onOpenSharedFile,
+  dockTarget = null,
 }: DeskPanelProps) {
   const [expandedStepIds, setExpandedStepIds] = useState<Set<number>>(
     () => new Set(),
@@ -627,6 +631,7 @@ export function DeskPanel({
             <p className="empty-quiet">No replies to you yet.</p>
           )}
 
+          {(() => { const dmForm = (
           <form className="dm-inline-form" onSubmit={handleDmSubmit}>
             <label htmlFor={`dm-${agent.name}`} className="sr">
               Message {agent.name} directly
@@ -662,6 +667,7 @@ export function DeskPanel({
             {dmError && <p className="form-error">{dmError}</p>}
             <p className="dm-hint">{getDmHint(agent.name, agent.state)}</p>
           </form>
+          ); return dockTarget ? createPortal(dmForm, dockTarget) : dmForm; })()}
         </div>
       </div>
     </section>

@@ -31,6 +31,7 @@ import { FolderPanel } from "./components/FolderPanel";
 import { Header } from "./components/Header";
 import type { NotificationControlState } from "./components/Header";
 import { ArrowLeftIcon, ArrowRightIcon } from "./components/Icons";
+import { PhoneSwipeBar, PhoneTabs } from "./components/PhoneNav";
 import { PositionStrip } from "./components/PositionStrip";
 import type { StripPanelMeta } from "./components/PositionStrip";
 import { SlimTab } from "./components/SlimTab";
@@ -47,6 +48,7 @@ import {
 import type { SessionStoreState } from "./state/sessionStore";
 import { formatTime } from "./utils/format";
 import { attachScrollReveal } from "./utils/scrollReveal";
+import { useIsPhone } from "./utils/useIsPhone";
 
 const BOARD_WIDTH = 640;
 const DESK_WIDTH = 680;
@@ -140,6 +142,14 @@ export function App() {
   const [rowScrollLeft, setRowScrollLeft] = useState(0);
   const [rowClientWidth, setRowClientWidth] = useState(1440);
   const pendingRowScrollRef = useRef<number | null>(null);
+
+  // Phone: swipeable cards, one per panel; the card in view owns the docked message box
+  const isPhone = useIsPhone();
+  const isPhoneRef = useRef(isPhone);
+  isPhoneRef.current = isPhone;
+  const [phoneIndex, setPhoneIndex] = useState(0);
+  const [dockEl, setDockEl] = useState<HTMLDivElement | null>(null);
+  const pendingPhoneIndexRef = useRef<number | null>(null);
   const snapshotRefreshTimerRef = useRef<number | null>(null);
   const hiddenAtRef = useRef<number | null>(null);
 
@@ -350,6 +360,7 @@ export function App() {
             : "board");
       const meta = panels.find((p) => p.id === targetId);
       pendingRowScrollRef.current = meta ? meta.offset : 0;
+      pendingPhoneIndexRef.current = Math.max(0, panels.findIndex((p) => p.id === targetId));
       setFocusedPanel(null);
     },
     [focusedPanel, panels],
@@ -455,7 +466,28 @@ export function App() {
     const syncMetrics = () => {
       setRowScrollLeft(el.scrollLeft);
       setRowClientWidth(el.clientWidth || 1440);
+      if (isPhoneRef.current) {
+        const center = el.scrollLeft + el.clientWidth / 2;
+        let best = 0;
+        let bestDist = Infinity;
+        Array.from(el.children).forEach((child, i) => {
+          const kid = child as HTMLElement;
+          const dist = Math.abs(kid.offsetLeft + kid.offsetWidth / 2 - center);
+          if (dist < bestDist) {
+            bestDist = dist;
+            best = i;
+          }
+        });
+        setPhoneIndex(best);
+      }
     };
+
+    if (isPhoneRef.current && pendingPhoneIndexRef.current !== null) {
+      const kid = el.children[pendingPhoneIndexRef.current] as HTMLElement | undefined;
+      pendingPhoneIndexRef.current = null;
+      pendingRowScrollRef.current = null;
+      if (kid) el.scrollLeft = kid.offsetLeft - (el.clientWidth - kid.offsetWidth) / 2;
+    }
 
     if (pendingRowScrollRef.current !== null) {
       const target = pendingRowScrollRef.current;
@@ -474,7 +506,7 @@ export function App() {
       el.removeEventListener("scroll", syncMetrics);
       ro.disconnect();
     };
-  }, [focusedPanel, panels.length]);
+  }, [focusedPanel, panels.length, isPhone]);
 
   // Focus index & position strip math
   const focusedPanelId =
@@ -580,6 +612,25 @@ export function App() {
       }
     },
     [focusedPanel, panels, exitFocusToPanel, openFolderFocus, openAgentFocus, scrollRowToOffset],
+  );
+
+  // Phone: tabs and the swipe bar move between cards (leaving an opened desk or folder first)
+  const goToPhonePanel = useCallback(
+    (index: number) => {
+      if (focusedPanel !== null) {
+        pendingPhoneIndexRef.current = index;
+        setFocusedPanel(null);
+        return;
+      }
+      const el = rowRef.current;
+      const kid = el?.children[index] as HTMLElement | undefined;
+      if (!el || !kid) return;
+      el.scrollTo({
+        left: kid.offsetLeft - (el.clientWidth - kid.offsetWidth) / 2,
+        behavior: "smooth",
+      });
+    },
+    [focusedPanel],
   );
 
   const handleMoveLeft = useCallback(() => {
@@ -827,7 +878,7 @@ export function App() {
       : `${cutOffNames.slice(0, 2).join(", ")} +${cutOffNames.length - 2}`;
 
   return (
-    <div className="desks-page">
+    <div className={`desks-page${isPhone ? " is-phone" : ""}`}>
       {/* Shared SVG filter removing amber working glow from non-working <img> portraits */}
       <svg
         width="0"
@@ -866,6 +917,14 @@ export function App() {
         </div>
       )}
 
+      {isPhone && (
+        <PhoneTabs
+          panels={panels}
+          activeIndex={focusedPanel !== null ? focusedIndex : phoneIndex}
+          onSelect={goToPhonePanel}
+        />
+      )}
+
       <main className={`desks-main${focusedPanel !== null ? " is-focus" : ""}`}>
         {focusedPanel === null ? (
           <>
@@ -879,9 +938,10 @@ export function App() {
                 onJumpHandled={() => setJumpToPostId(null)}
                 onCreatePost={handleCreatePost}
                 onOpenSharedFile={(path) => openFolderFocus(path)}
+                dockTarget={isPhone && phoneIndex === 0 ? dockEl : null}
               />
 
-              {snapshot.agents.map((agent) => (
+              {snapshot.agents.map((agent, agentIdx) => (
                 <DeskPanel
                   key={agent.name}
                   agent={agent}
@@ -898,6 +958,7 @@ export function App() {
                   onOpenDesk={openAgentFocus}
                   onJumpToPost={handleJumpToPost}
                   onOpenSharedFile={(path) => openFolderFocus(path)}
+                  dockTarget={isPhone && phoneIndex === agentIdx + 1 ? dockEl : null}
                 />
               ))}
 
@@ -910,7 +971,7 @@ export function App() {
               />
             </div>
 
-            {cutOffLeftPanels.length > 0 && (
+            {!isPhone && cutOffLeftPanels.length > 0 && (
               <button
                 type="button"
                 className="prev-pill"
@@ -927,7 +988,7 @@ export function App() {
               </button>
             )}
 
-            {cutOffRightPanels.length > 0 && (
+            {!isPhone && cutOffRightPanels.length > 0 && (
               <button
                 type="button"
                 className="next-pill"
@@ -1014,6 +1075,18 @@ export function App() {
         )}
       </main>
 
+      {isPhone && focusedPanel === null && (
+        <>
+          <PhoneSwipeBar
+            panels={panels}
+            activeIndex={phoneIndex}
+            onSelect={goToPhonePanel}
+          />
+          <div className="phone-dock" ref={setDockEl} />
+        </>
+      )}
+
+      {!isPhone && (
       <PositionStrip
         panels={panels}
         totalWidth={totalWidth}
@@ -1027,6 +1100,7 @@ export function App() {
         onMoveRight={handleMoveRight}
         onSelectPanel={navigatePanelId}
       />
+      )}
     </div>
   );
 }

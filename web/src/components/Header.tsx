@@ -6,6 +6,7 @@ import {
   BellOffIcon,
   GlobeIcon,
   LockIcon,
+  MenuIcon,
   PauseIcon,
   PlayIcon,
   StopIcon,
@@ -54,6 +55,7 @@ export function Header({
   onStopSession,
 }: HeaderProps) {
   const [confirmingStop, setConfirmingStop] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
     if (!confirmingStop) return;
@@ -99,6 +101,11 @@ export function Header({
         <h1 className="serif desks-header-h1" title={session.title}>
           {session.title}
         </h1>
+        <p className="desks-header-phone-meta">
+          {runningDuration} · {formatUsd(session.spend_usd)} · network{" "}
+          {session.network_mode === "open" ? "open" : "closed"} ·{" "}
+          {(stopping ? "Stopping" : formatSessionStatusLabel(session.status)).toLowerCase()}
+        </p>
       </div>
 
       <dl className="desks-header-stats">
@@ -152,6 +159,22 @@ export function Header({
 
         <button
           type="button"
+          className="btn-icon desks-header-menu"
+          aria-label="Session menu"
+          aria-expanded={menuOpen}
+          aria-controls="session-actions"
+          onClick={() => setMenuOpen((v) => !v)}
+        >
+          <MenuIcon size={20} />
+        </button>
+
+        <div
+          id="session-actions"
+          className="desks-header-actions"
+          data-open={menuOpen ? "true" : "false"}
+        >
+        <button
+          type="button"
           className="btn-quiet"
           disabled={stopping || busyAction !== null}
           onClick={onPauseOrUnpause}
@@ -174,6 +197,7 @@ export function Header({
               ? "Confirm stop"
               : "Stop session"}
         </button>
+        </div>
       </div>
     </header>
   );

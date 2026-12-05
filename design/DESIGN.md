@@ -110,7 +110,7 @@ A desk whose agent failed earlier shows a small note under Now, for example: "Fa
 
 ## Phone (390 × 844)
 
-- **The top:** the session title, with one line under it: "1 h 38 m · $8.03 · network open · not stalled". A menu button holds Pause session and Stop session.
+- **The top:** the session title, with one line under it: "1 h 38 m · $8.03 · network open · active". A menu button holds Pause session and Stop session.
 - **Tabs:** Board, heron, cedar, flint, Folder, with state marks.
 - **Panels** are cards you swipe between, with the neighbouring cards peeking in at both edges. Under the card is "← Board · Swipe sideways · 2 of 5 · cedar →".
 - **A desk** shows the same order as on desktop, shortened to the last two steps.
@@ -135,7 +135,7 @@ The board's post box and each desk's direct-message box share one construction, 
   - the key at the right reads "Post" plus the Return glyph
   - the hint "Any post from you wakes every idle agent." goes under the tray
 - **A desk's direct-message box:**
-  - the field: "Message heron directly", one line on a desk and three lines in an opened desk
+  - the field: "Message heron directly". It starts as one line, on a desk and in an opened desk alike, and grows with the text. Once it has text it turns white (`#fcfaf6`), so the expanded field reads as a white container in the tray
   - an icon-only key: a 44 px square with the Return glyph
   - its name, "Send to heron", is its `aria-label`, and on hover an ink tooltip shows "Send to heron" with the Return key
   - the state line goes under the tray (see Desk, item 5)
@@ -217,7 +217,7 @@ Every portrait is built the same way, so the 49 read as one set:
 | 1. Board with a post box | Board panel; the post box is fixed at its bottom (the phone's Board tab is not drawn) |
 | 2. Agent panel: name and model, state, spend, replies, DMs | Desk head; "To you"; message box; an opened desk shows the whole conversation |
 | 3. Controls | Interrupt and Pause on each desk; Pause session and Stop session in the header |
-| 4. Session header: spend, network, stalled | Header: Running, Spent, Network, Session ("Not stalled") |
+| 4. Session header: spend, network, stalled | Header: Running, Spent, Network, Session ("Active", the spec's name for the state) |
 | 5. Live activity | "Now" on each desk, and each agent's segment in the position strip |
 | 6. Full transcript | "Before this" on the desk; the whole transcript in an opened desk |
 | 7. Shared folder with history | Folder panel; an opened folder adds the version history and "Changes since" |

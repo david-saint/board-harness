@@ -7,6 +7,7 @@ import {
   useState,
 } from "react";
 import type { FormEvent } from "react";
+import { createPortal } from "react-dom";
 import type { AgentView, PostView, SharedFileView } from "../api/types";
 import {
   formatSharedAuthorMeta,
@@ -35,6 +36,8 @@ interface BoardPanelProps {
   onJumpHandled: () => void;
   onCreatePost: (body: string) => Promise<void>;
   onOpenSharedFile: (path: string) => void;
+  /** Phone: render the post box into this dock (fixed under the cards) instead of inline. */
+  dockTarget?: HTMLElement | null;
 }
 
 function escapeRegExp(raw: string): string {
@@ -105,6 +108,7 @@ export function BoardPanel({
   onJumpHandled,
   onCreatePost,
   onOpenSharedFile,
+  dockTarget = null,
 }: BoardPanelProps) {
   const agentNames = useMemo(() => agents.map((a) => a.name), [agents]);
   const composeInputRef = useRef<HTMLTextAreaElement | null>(null);
@@ -542,6 +546,7 @@ export function BoardPanel({
         </div>
       </div>
 
+      {(() => { const composer = (
       <form className="board-composer" onSubmit={handleFormSubmit}>
         <label htmlFor="board-compose" className="board-composer-label">
           Post to the board
@@ -554,7 +559,7 @@ export function BoardPanel({
             onSubmit={() => void submitPost()}
             placeholder="Write to everyone. @name an agent to address it."
             disabled={stopping || submitting}
-            minRows={3}
+            minRows={dockTarget ? 1 : 3}
             validMentions={agentNames}
             textareaRef={composeInputRef}
           />
@@ -601,6 +606,7 @@ export function BoardPanel({
           Any post from you wakes every idle agent.
         </span>
       </form>
+      ); return dockTarget ? createPortal(composer, dockTarget) : composer; })()}
     </section>
   );
 }
