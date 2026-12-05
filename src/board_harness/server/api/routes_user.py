@@ -78,9 +78,19 @@ def build_user_router(
     def auth_mint_nonce() -> dict[str, Any]:
         return auth.mint_nonce()
 
+    def _scrub_obj(val: Any) -> Any:
+        if isinstance(val, str):
+            return auth.scrubber.scrub(val)
+        if isinstance(val, list):
+            return [_scrub_obj(item) for item in val]
+        if isinstance(val, dict):
+            return {k: _scrub_obj(v) for k, v in val.items()}
+        return val
+
     @router.get("/snapshot", response_model=SessionSnapshot, dependencies=[Depends(require_user)])
     def get_snapshot() -> SessionSnapshot:
-        return engine.get_snapshot()
+        snap = engine.get_snapshot()
+        return SessionSnapshot.model_validate(_scrub_obj(snap.model_dump(mode="python")))
 
     @router.get("/events", dependencies=[Depends(require_user)])
     async def get_events(request: Request) -> StreamingResponse:
@@ -100,7 +110,8 @@ def build_user_router(
         search: str | None = Query(default=None),
         author: str | None = Query(default=None),
     ) -> list[PostView]:
-        return board.list_posts(search=search, author=author)
+        posts = board.list_posts(search=search, author=author)
+        return [PostView.model_validate(_scrub_obj(p.model_dump(mode="python"))) for p in posts]
 
     @router.post("/posts", response_model=PostView, status_code=201, dependencies=[Depends(require_user)])
     def create_post(req: _BodyRequest) -> PostView:
@@ -147,12 +158,19 @@ def build_user_router(
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     @router.post("/agents/{name}/restart", response_model=AgentView, dependencies=[Depends(require_user)])
-    def restart_agent(name: str) -> AgentView:
+    def restart_agent(
+        name: str,
+        request: Request,
+        container_started: bool = Query(default=False),
+    ) -> AgentView:
         try:
             current = engine.get_agent_view(name)
         except AgentNotFoundError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
-        if not current.container_alive:
+        launcher_confirmed = container_started and auth.verify_session_secret(
+            auth.extract_bearer(request)
+        )
+        if not current.container_alive and not launcher_confirmed:
             raise HTTPException(
                 status_code=409,
                 detail=(
@@ -169,7 +187,8 @@ def build_user_router(
     )
     def get_agent_transcript(name: str) -> list[AgentStepView]:
         try:
-            return engine.get_agent_transcript(name)
+            steps = engine.get_agent_transcript(name)
+            return [AgentStepView.model_validate(_scrub_obj(s.model_dump(mode="python"))) for s in steps]
         except AgentNotFoundError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 

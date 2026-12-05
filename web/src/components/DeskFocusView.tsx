@@ -5,8 +5,8 @@ import {
   useRef,
   useState,
 } from "react";
-import type { FormEvent, KeyboardEvent } from "react";
-import type { AgentStepView, AgentView } from "../api/types";
+import type { FormEvent } from "react";
+import type { AgentStepView, AgentView, PublicAgentState } from "../api/types";
 import {
   extractProgressPercent,
   formatAgentSpend,
@@ -16,9 +16,7 @@ import {
 } from "../utils/format";
 import { attachScrollReveal } from "../utils/scrollReveal";
 import { AgentPortrait } from "./AgentPortrait";
-import { getDmHint } from "./DeskPanel";
 import {
-  ArrowRightIcon,
   BackToRowIcon,
   ChevronDownIcon,
   ChevronUpIcon,
@@ -26,7 +24,9 @@ import {
   PauseIcon,
   PlayIcon,
   RestartIcon,
+  ReturnKeyIcon,
 } from "./Icons";
+import { RichMessageField } from "./RichMessageField";
 import {
   getStateLabel,
   getStateLabelColor,
@@ -35,6 +35,7 @@ import {
 
 interface DeskFocusViewProps {
   agent: AgentView;
+  agentNames: string[];
   transcript: AgentStepView[] | undefined;
   transcriptLoading: boolean;
   liveOutput: string;
@@ -76,8 +77,22 @@ function groupStepsByTurn(steps: AgentStepView[]): TurnGroup[] {
     }));
 }
 
+function getFocusDmHint(name: string, state: PublicAgentState): string {
+  switch (state) {
+    case "working":
+      return `${name} is mid-turn: it reads this at its next step.`;
+    case "idle":
+      return `It wakes ${name}.`;
+    case "paused":
+      return `Runs one turn without unpausing ${name} from the board.`;
+    case "failed":
+      return `Cannot message ${name} while failed. Restart it first.`;
+  }
+}
+
 export function DeskFocusView({
   agent,
+  agentNames,
   transcript,
   transcriptLoading,
   liveOutput,
@@ -114,9 +129,10 @@ export function DeskFocusView({
     };
   }, []);
 
-  // Reset fold state when switching between agents in focus mode
+  // Reset fold, draft, and error state when switching between agents in focus mode
   useEffect(() => {
     setShowEarlierTurns(false);
+    setDmDraft("");
     setControlError(null);
     setDmError(null);
     didInitialScrollRef.current = false;
@@ -210,12 +226,8 @@ export function DeskFocusView({
     void submitDm();
   };
 
-  const handleTextareaKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-      e.preventDefault();
-      void submitDm();
-    }
-  };
+  const canSendDm =
+    !isFailed && !stopping && !dmSending && dmDraft.trim().length > 0;
 
   const renderStep = (step: AgentStepView) => {
     const isRunningCmd =
@@ -562,10 +574,10 @@ export function DeskFocusView({
                   earlierGroups.map((group) => (
                     <div key={group.turn}>
                       <p className="transcript-turn-heading">
-                        Turn {group.turn}{" "}
-                        {group.startedAt && (
+                        Turn {group.turn}
+                        {group.steps.length > 1 && group.startedAt && (
                           <span className="transcript-turn-since">
-                            · {formatTime(group.startedAt)}
+                            {" "}· {formatTime(group.startedAt)}
                           </span>
                         )}
                       </p>
@@ -713,34 +725,38 @@ export function DeskFocusView({
             >
               Message {agent.name} directly
             </label>
-            <textarea
-              id={`dm-${agent.name}-focus`}
-              rows={3}
-              value={dmDraft}
-              disabled={isFailed || stopping || dmSending}
-              onChange={(e) => setDmDraft(e.target.value)}
-              onKeyDown={handleTextareaKeyDown}
-              placeholder={`Only ${agent.name} sees this.`}
-            />
-            {dmError && <p className="form-error">{dmError}</p>}
-            <div className="dm-focus-form-foot">
-              <span className="dm-hint" style={{ maxWidth: "24ch" }}>
-                {getDmHint(agent.name, agent.state)}
+            <div
+              className={`msg-tray msg-tray-dm${isFailed || stopping ? " is-disabled" : ""}`}
+            >
+              <RichMessageField
+                id={`dm-${agent.name}-focus`}
+                value={dmDraft}
+                onChange={setDmDraft}
+                onSubmit={() => void submitDm()}
+                placeholder={`Only ${agent.name} sees this.`}
+                disabled={isFailed || stopping || dmSending}
+                minRows={3}
+                validMentions={agentNames}
+              />
+              <span className="msg-key-wrap">
+                <button
+                  type="submit"
+                  className={`msg-key msg-key-icon${canSendDm ? " is-raised" : ""}`}
+                  aria-label={`Send to ${agent.name}`}
+                  aria-disabled={!canSendDm}
+                >
+                  <ReturnKeyIcon size={18} />
+                </button>
+                <span className="msg-key-tooltip" role="tooltip">
+                  Send to {agent.name}
+                  <kbd className="msg-key-kbd" aria-hidden="true">
+                    <ReturnKeyIcon size={11} />
+                  </kbd>
+                </span>
               </span>
-              <button
-                type="submit"
-                className="btn-primary"
-                disabled={
-                  isFailed ||
-                  stopping ||
-                  dmSending ||
-                  dmDraft.trim().length === 0
-                }
-              >
-                <ArrowRightIcon size={15} />
-                Send to {agent.name}
-              </button>
             </div>
+            {dmError && <p className="form-error">{dmError}</p>}
+            <p className="dm-hint">{getFocusDmHint(agent.name, agent.state)}</p>
           </form>
         </aside>
       </div>

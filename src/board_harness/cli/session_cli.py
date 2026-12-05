@@ -47,6 +47,11 @@ def _build_parser() -> argparse.ArgumentParser:
 
     p_restart = sub.add_parser("restart", help="Restart a failed agent.")
     p_restart.add_argument("agent", help="Target agent name.")
+    p_restart.add_argument(
+        "--container-started",
+        action="store_true",
+        help="Confirm the launcher already started the dead container.",
+    )
 
     sub.add_parser("open", help="Mint a fresh single-use web UI link.")
     sub.add_parser("stop", help="Stop the running session cleanly.")
@@ -204,7 +209,8 @@ def _run_command(
         return 0
 
     if cmd == "restart":
-        resp = http.post(f"/api/agents/{args.agent}/restart", headers=headers)
+        restart_params = {"container_started": "true"} if getattr(args, "container_started", False) else None
+        resp = http.post(f"/api/agents/{args.agent}/restart", params=restart_params, headers=headers)
         if resp.status_code != 200:
             print(f"Error: {_error_detail(resp, secret)}", file=sys.stderr)
             return 1

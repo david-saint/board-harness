@@ -10,7 +10,6 @@ import {
 import { attachScrollReveal } from "../utils/scrollReveal";
 import { AgentPortrait } from "./AgentPortrait";
 import {
-  ArrowRightIcon,
   ChevronDownIcon,
   ChevronRightIcon,
   ChevronUpIcon,
@@ -19,7 +18,9 @@ import {
   PauseIcon,
   PlayIcon,
   RestartIcon,
+  ReturnKeyIcon,
 } from "./Icons";
+import { RichMessageField } from "./RichMessageField";
 import {
   getStateLabel,
   getStateLabelColor,
@@ -28,6 +29,7 @@ import {
 
 interface DeskPanelProps {
   agent: AgentView;
+  agentNames: string[];
   liveOutput: string;
   nowMs: number;
   stopping: boolean;
@@ -88,6 +90,7 @@ export function formatRepliesCountLabel(
 
 export function DeskPanel({
   agent,
+  agentNames,
   liveOutput,
   nowMs,
   stopping,
@@ -223,8 +226,7 @@ export function DeskPanel({
     }
   };
 
-  const handleDmSubmit = async (e: FormEvent) => {
-    e.preventDefault();
+  const sendDm = async () => {
     const trimmed = dmDraft.trim();
     if (!trimmed || dmSending || stopping || isFailed) return;
     setDmSending(true);
@@ -240,6 +242,14 @@ export function DeskPanel({
       setDmSending(false);
     }
   };
+
+  const handleDmSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    void sendDm();
+  };
+
+  const canSendDm =
+    !isFailed && !stopping && !dmSending && dmDraft.trim().length > 0;
 
   const stateSinceTime = isFailed
     ? formatTime(agent.last_failed_at)
@@ -622,29 +632,34 @@ export function DeskPanel({
               Message {agent.name} directly
             </label>
             <div
-              className={`dm-inline-bar${isFailed || stopping ? " is-disabled" : ""}`}
+              className={`msg-tray msg-tray-dm${isFailed || stopping ? " is-disabled" : ""}`}
             >
-              <input
+              <RichMessageField
                 id={`dm-${agent.name}`}
-                type="text"
                 value={dmDraft}
-                disabled={isFailed || stopping || dmSending}
-                onChange={(e) => setDmDraft(e.target.value)}
+                onChange={setDmDraft}
+                onSubmit={() => void sendDm()}
                 placeholder={`Message ${agent.name} directly`}
+                disabled={isFailed || stopping || dmSending}
+                minRows={1}
+                validMentions={agentNames}
               />
-              <button
-                type="submit"
-                className="dm-send-sq"
-                aria-label={`Send to ${agent.name}`}
-                disabled={
-                  isFailed ||
-                  stopping ||
-                  dmSending ||
-                  dmDraft.trim().length === 0
-                }
-              >
-                <ArrowRightIcon size={16} />
-              </button>
+              <span className="msg-key-wrap">
+                <button
+                  type="submit"
+                  className={`msg-key msg-key-icon${canSendDm ? " is-raised" : ""}`}
+                  aria-label={`Send to ${agent.name}`}
+                  aria-disabled={!canSendDm}
+                >
+                  <ReturnKeyIcon size={18} />
+                </button>
+                <span className="msg-key-tooltip" role="tooltip">
+                  Send to {agent.name}
+                  <kbd className="msg-key-kbd" aria-hidden="true">
+                    <ReturnKeyIcon size={11} />
+                  </kbd>
+                </span>
+              </span>
             </div>
             {dmError && <p className="form-error">{dmError}</p>}
             <p className="dm-hint">{getDmHint(agent.name, agent.state)}</p>

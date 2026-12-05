@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import threading
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Literal
 
 from board_harness.core.db import Database
@@ -104,8 +104,22 @@ class SessionEngine:
         self._pending_cancel: set[str] = set()
         self._pending_restart: set[str] = set()
         self._stopping: bool = False
+        self._stop_observed_agents: set[str] = set()
         # Maps waking system post_id -> excluded agent name (if any)
         self._waking_system_posts: dict[int, str | None] = {}
+
+    def all_live_agents_observed_stop(self) -> bool:
+        """Return True once every live container-backed agent has observed `stop=True` on poll."""
+        with self._lock:
+            rows = self.db.query_all(
+                "SELECT name, container_alive, last_heartbeat_mono FROM agents"
+            )
+            live_names = {
+                str(r["name"])
+                for r in rows
+                if bool(r["container_alive"]) and r["last_heartbeat_mono"] is not None
+            }
+            return live_names.issubset(self._stop_observed_agents)
 
     # ------------------------------------------------------------------
     # Internal DB helpers
@@ -304,7 +318,6 @@ class SessionEngine:
         p_ids = [int(x) for x in (post_ids or [])]
         d_ids = [int(x) for x in (dm_ids or [])]
 
-        self._pending_cancel.discard(agent_name)
         conn.execute(
             "UPDATE agents SET "
             "state = 'wake_in_flight', "
@@ -493,6 +506,7 @@ class SessionEngine:
         BoardService.validate_body(body)
         woken_views: list[AgentView] = []
 
+        session_header: SessionHeaderView | None = None
         with self._lock, self.db.transaction() as conn:
             agent_names = self._all_agent_names(conn)
             post = self.board.create_post(
@@ -523,6 +537,7 @@ class SessionEngine:
                             "UPDATE session_meta SET status = 'active', updated_at = ? WHERE id = 1",
                             (utc_now_iso(),),
                         )
+                        session_header = self._build_session_header(conn)
                         woken_views = [
                             self._build_agent_view(conn, self._require_agent(conn, n)) for n in woke
                         ]
@@ -530,6 +545,8 @@ class SessionEngine:
         self.sse.publish("post", post)
         for view in woken_views:
             self.sse.publish("agent_state", view)
+        if session_header is not None:
+            self.sse.publish("session_state", session_header)
         return post
 
     # ------------------------------------------------------------------
@@ -540,6 +557,7 @@ class SessionEngine:
             raise ValueError("Direct message body cannot be empty.")
 
         woken_view: AgentView | None = None
+        session_header: SessionHeaderView | None = None
         with self._lock, self.db.transaction() as conn:
             row = self._require_agent(conn, agent_name)
             state: AgentState = row["state"]
@@ -567,11 +585,12 @@ class SessionEngine:
 
             if state == "idle":
                 self._schedule_wake(conn, agent_name, reason="dm", dm_ids=[dm_id])
-                if self._session_meta(conn)["status"] == "quiet":
+                if self._session_meta(conn)["status"] in ("quiet", "stalled"):
                     conn.execute(
                         "UPDATE session_meta SET status = 'active', updated_at = ? WHERE id = 1",
                         (now,),
                     )
+                    session_header = self._build_session_header(conn)
                 woken_view = self._build_agent_view(conn, self._require_agent(conn, agent_name))
             elif state == "paused":
                 # Wake for exactly 1 turn and return to paused afterwards.
@@ -583,6 +602,8 @@ class SessionEngine:
         self.sse.publish("dm", dm)
         if woken_view is not None:
             self.sse.publish("agent_state", woken_view)
+        if session_header is not None:
+            self.sse.publish("session_state", session_header)
         return dm
 
     # ------------------------------------------------------------------
@@ -625,6 +646,9 @@ class SessionEngine:
             restart = agent_name in self._pending_restart
             if restart:
                 self._pending_restart.discard(agent_name)
+
+            if self._stopping:
+                self._stop_observed_agents.add(agent_name)
 
             return AgentPollResponse(
                 wake=wake,
@@ -750,7 +774,11 @@ class SessionEngine:
         return waking_ids, "user_post"
 
     def _evaluate_settlement(
-        self, conn: sqlite3.Connection, finishing_agent: str
+        self,
+        conn: sqlite3.Connection,
+        finishing_agent: str,
+        *,
+        allow_stall_nudge: bool = True,
     ) -> tuple[WakePayload | None, list[AgentView], SessionHeaderView | None, NotificationEvent | None]:
         meta = self._session_meta(conn)
         if meta["status"] == "paused":
@@ -797,7 +825,7 @@ class SessionEngine:
             else None
         )
 
-        if armed and (last_nudged_at is None or latest_post_id > last_nudged_at):
+        if allow_stall_nudge and armed and (last_nudged_at is None or latest_post_id > last_nudged_at):
             conn.execute(
                 "UPDATE session_meta SET status = 'active', stall_nudged_at_post_id = ?, updated_at = ? "
                 "WHERE id = 1",
@@ -857,6 +885,8 @@ class SessionEngine:
             row = self._require_agent(conn, agent_name)
             turn_num = int(row["turn_number"])
             now = utc_now_iso()
+            self._pending_cancel.discard(agent_name)
+            self.shared.clear_active_commands(agent_name)
 
             # Check whether this turn handled a user DM (either waking DM or mid-turn queued DM).
             dm_turn_row = conn.execute(
@@ -988,41 +1018,60 @@ class SessionEngine:
     # Agent & session controls
     # ------------------------------------------------------------------
     def interrupt_agent(self, agent_name: str) -> AgentView:
+        session_header: SessionHeaderView | None = None
+        settlement_notif: NotificationEvent | None = None
         with self._lock, self.db.transaction() as conn:
             row = self._require_agent(conn, agent_name)
             state: AgentState = row["state"]
+            transitioned = False
             if state == "working":
                 self._pending_cancel.add(agent_name)
+                self.shared.clear_active_commands(agent_name)
+                target_state = "paused" if agent_name in self._pause_after_turn else "idle"
                 self._pause_after_turn.discard(agent_name)
                 conn.execute(
                     "UPDATE agents SET "
-                    "state = 'idle', "
+                    "state = ?, "
                     "turn_started_at = NULL, "
                     "last_seen_board_post_id = ?, "
                     "current_activity_desc = NULL, "
                     "current_activity_cmd = NULL, "
                     "current_activity_started_at = NULL "
                     "WHERE name = ?",
-                    (self._latest_post_id(conn), agent_name),
+                    (target_state, self._latest_post_id(conn), agent_name),
                 )
+                transitioned = True
             elif state == "wake_in_flight":
+                target_state = "paused" if agent_name in self._pause_after_turn else "idle"
                 self._pause_after_turn.discard(agent_name)
                 conn.execute(
                     "UPDATE agents SET "
-                    "state = 'idle', "
+                    "state = ?, "
                     "wake_reason = NULL, "
                     "wake_prompt = NULL, "
                     "wake_pending_post_ids_json = '[]', "
                     "wake_pending_dm_ids_json = '[]' "
                     "WHERE name = ?",
-                    (agent_name,),
+                    (target_state, agent_name),
+                )
+                transitioned = True
+            if transitioned:
+                _, _, session_header, settlement_notif = self._evaluate_settlement(
+                    conn, agent_name, allow_stall_nudge=False
                 )
             view = self._build_agent_view(conn, self._require_agent(conn, agent_name))
 
         self.sse.publish("agent_state", view)
+        if session_header is not None:
+            self.sse.publish("session_state", session_header)
+        if settlement_notif is not None:
+            self.sse.publish("notification", settlement_notif)
         return view
 
     def pause_agent(self, agent_name: str) -> AgentView:
+        nudged_views: list[AgentView] = []
+        session_header: SessionHeaderView | None = None
+        settlement_notif: NotificationEvent | None = None
         with self._lock, self.db.transaction() as conn:
             row = self._require_agent(conn, agent_name)
             state: AgentState = row["state"]
@@ -1041,9 +1090,19 @@ class SessionEngine:
                     "WHERE name = ?",
                     (agent_name,),
                 )
+                if state == "wake_in_flight":
+                    _, nudged_views, session_header, settlement_notif = self._evaluate_settlement(
+                        conn, agent_name
+                    )
             view = self._build_agent_view(conn, self._require_agent(conn, agent_name))
 
         self.sse.publish("agent_state", view)
+        for nv in nudged_views:
+            self.sse.publish("agent_state", nv)
+        if session_header is not None:
+            self.sse.publish("session_state", session_header)
+        if settlement_notif is not None:
+            self.sse.publish("notification", settlement_notif)
         return view
 
     def unpause_agent(self, agent_name: str) -> AgentView:
@@ -1132,15 +1191,18 @@ class SessionEngine:
         """Signal all wrappers/supervisors to stop cleanly and interrupt working agents."""
         with self._lock, self.db.transaction() as conn:
             self._stopping = True
+            self._stop_observed_agents.clear()
             rows = conn.execute("SELECT name, state FROM agents").fetchall()
             for r in rows:
                 name = str(r["name"])
                 if r["state"] == "working":
                     self._pending_cancel.add(name)
                 if r["state"] in ("working", "wake_in_flight"):
+                    target_state = "paused" if name in self._pause_after_turn else "idle"
+                    self._pause_after_turn.discard(name)
                     conn.execute(
                         "UPDATE agents SET "
-                        "state = 'idle', "
+                        "state = ?, "
                         "turn_started_at = NULL, "
                         "wake_reason = NULL, "
                         "wake_prompt = NULL, "
@@ -1150,7 +1212,7 @@ class SessionEngine:
                         "current_activity_cmd = NULL, "
                         "current_activity_started_at = NULL "
                         "WHERE name = ?",
-                        (name,),
+                        (target_state, name),
                     )
 
     # ------------------------------------------------------------------
@@ -1166,6 +1228,7 @@ class SessionEngine:
             now = utc_now_iso()
             self._pause_after_turn.discard(agent_name)
             self._pending_cancel.discard(agent_name)
+            self.shared.clear_active_commands(agent_name)
 
             if already_failed:
                 # Preserve original failure timestamp/notice; update container_alive if container died.
@@ -1209,10 +1272,13 @@ class SessionEngine:
             self._pause_after_turn.discard(agent_name)
             self._pending_cancel.discard(agent_name)
             self._pending_restart.add(agent_name)
+            self.shared.clear_active_commands(agent_name)
             conn.execute(
                 "UPDATE agents SET "
                 "state = 'idle', "
                 "container_alive = ?, "
+                "last_heartbeat_mono = NULL, "
+                "last_heartbeat_wall = NULL, "
                 "turn_started_at = NULL, "
                 "wake_reason = NULL, "
                 "wake_prompt = NULL, "
@@ -1241,7 +1307,9 @@ class SessionEngine:
             latest_post_id = self._latest_post_id(conn)
             self._pause_after_turn.clear()
             self._pending_cancel.clear()
+            self._stop_observed_agents.clear()
             self._stopping = False
+            self.shared.clear_active_commands(None)
 
             conn.execute(
                 "UPDATE session_meta SET stall_nudge_armed = 0, updated_at = ? WHERE id = 1",
@@ -1262,6 +1330,13 @@ class SessionEngine:
                 "WHERE state IN ('idle', 'working', 'wake_in_flight')",
                 (latest_post_id,),
             )
+            conn.execute(
+                "UPDATE agents SET "
+                "last_heartbeat_mono = NULL, "
+                "last_heartbeat_wall = NULL, "
+                "container_alive = 1 "
+                "WHERE state != 'failed'"
+            )
 
         # Pick up edits made on disk while the session was stopped (unattributed).
         changes = self.shared.poll_out_of_command()
@@ -1274,7 +1349,8 @@ class SessionEngine:
         with self._lock, self.db.transaction() as conn:
             self._require_agent(conn, agent_name)
             conn.execute(
-                "UPDATE agents SET last_heartbeat_mono = ?, last_heartbeat_wall = ? WHERE name = ?",
+                "UPDATE agents SET last_heartbeat_mono = ?, last_heartbeat_wall = ?, container_alive = 1 "
+                "WHERE name = ?",
                 (float(wrapper_mono), float(wall_ts), agent_name),
             )
 
@@ -1311,7 +1387,7 @@ class SessionEngine:
             self.mark_agent_failed(
                 name,
                 f"Missed heartbeat ({mono_delta:.1f}s without heartbeat)",
-                container_alive=True,
+                container_alive=False,
             )
             failed.append(name)
         return failed
@@ -1458,27 +1534,114 @@ class SessionEngine:
         if not raw_path or "\x00" in raw_path or session_dir is None:
             return None
         try:
-            candidate = Path(raw_path)
-            if not candidate.is_absolute():
-                return None
-            allowed_root = (session_dir / "agents" / agent_name).resolve()
-            if candidate.is_symlink():
-                return None
-            resolved = candidate.resolve()
-            resolved.relative_to(allowed_root)
-            return str(resolved)
+            transcripts_root = (session_dir / "transcripts" / agent_name).resolve()
+            legacy_root = (session_dir / "agents" / agent_name).resolve()
+
+            allowed_roots: tuple[Path, ...]
+            posix = PurePosixPath(raw_path)
+            if posix.is_absolute() and posix.parts[:2] == ("/", "freehand"):
+                rel_parts = posix.parts[2:]
+                if not rel_parts or any(p in ("", ".", "..") for p in rel_parts):
+                    return None
+                candidate = transcripts_root.joinpath(*rel_parts)
+                allowed_roots = (transcripts_root,)
+            else:
+                candidate = Path(raw_path)
+                if not candidate.is_absolute():
+                    return None
+                allowed_roots = (transcripts_root, legacy_root)
+
+            for root in allowed_roots:
+                try:
+                    resolved = candidate.resolve()
+                    rel = resolved.relative_to(root)
+                except ValueError:
+                    continue
+                # Reject symlinks anywhere along the path inside the allowed root.
+                walk = root
+                for part in rel.parts:
+                    walk = walk / part
+                    if walk.is_symlink():
+                        return None
+                return str(resolved)
+            return None
         except (OSError, ValueError):
             return None
 
     def record_agent_event(self, agent_name: str, payload: dict[str, object]) -> None:
-        """Record a live observer event (activity, assistant step, or stdout chunk) from wrapper."""
+        """Record a live observer event (activity, assistant step, or notice) from wrapper."""
         now = utc_now_iso()
-        kind = str(payload.get("kind") or payload.get("step_kind") or "notice")
-        if kind not in ("command", "assistant", "notice", "error"):
-            kind = "notice"
-        description = str(payload.get("description") or "")
-        command = str(payload.get("command") or "")
-        raw_preview = str(payload.get("output_preview") or payload.get("text") or "")
+        raw_kind = str(payload.get("kind") or payload.get("step_kind") or "").strip()
+
+        # Internal Freehand lifecycle events must not pollute agent_steps with blank notices.
+        if raw_kind in ("", "stream", "model_call", "tool_end", "log", "delivered", "transcript_edit"):
+            return
+
+        data_dict = payload.get("data") if isinstance(payload.get("data"), dict) else {}
+        description = str(payload.get("description") or "").strip()
+        command = str(payload.get("command") or "").strip()
+
+        # Bash tool_start updates live activity only; /agent/shared/cmd-start owns the agent_steps row.
+        if raw_kind == "tool_start":
+            if not description and isinstance(data_dict, dict):
+                args_val = data_dict.get("args")
+                if isinstance(args_val, dict):
+                    description = str(args_val.get("description") or "").strip()
+                    command = command or str(args_val.get("command") or "").strip()
+            if not description and not command:
+                return
+            with self._lock, self.db.transaction() as conn:
+                self._require_agent(conn, agent_name)
+                conn.execute(
+                    "UPDATE agents SET current_activity_desc = COALESCE(NULLIF(?, ''), current_activity_desc), "
+                    "current_activity_cmd = COALESCE(NULLIF(?, ''), current_activity_cmd), "
+                    "current_activity_started_at = COALESCE(current_activity_started_at, ?) WHERE name = ?",
+                    (description, command, now, agent_name),
+                )
+            self.sse.publish(
+                "agent_activity",
+                {
+                    "agent_name": agent_name,
+                    "cmd_id": str(payload["cmd_id"]) if payload.get("cmd_id") is not None else None,
+                    "description": description,
+                    "command": command,
+                    "started_at": now,
+                },
+            )
+            return
+
+        kind_map: dict[str, Literal["command", "assistant", "notice", "error"]] = {
+            "command": "command",
+            "assistant": "assistant",
+            "notice": "notice",
+            "error": "error",
+            "retry": "notice",
+            "transport_fallback": "notice",
+            "compaction_start": "notice",
+        }
+        kind = kind_map.get(raw_kind)
+        if kind is None:
+            return
+
+        raw_preview = str(payload.get("output_preview") or payload.get("text") or "").strip()
+        if not description and isinstance(data_dict, dict):
+            if raw_kind == "retry":
+                reason = str(data_dict.get("reason") or "retrying model call").strip()
+                attempt = data_dict.get("attempt")
+                description = f"Retrying model call ({reason}, attempt {attempt})" if attempt else f"Retrying model call ({reason})"
+            elif raw_kind == "transport_fallback":
+                description = str(data_dict.get("message") or "Switched transport").strip()
+            elif raw_kind == "compaction_start":
+                reason = str(data_dict.get("reason") or "context threshold").strip()
+                description = f"Compacting context ({reason})"
+            else:
+                description = str(data_dict.get("description") or data_dict.get("message") or "").strip()
+        if not raw_preview and isinstance(data_dict, dict):
+            raw_preview = str(data_dict.get("text") or data_dict.get("detail") or "").strip()
+
+        if not description and not command and not raw_preview:
+            return
+
         preview, was_capped = _ring_tail_utf8(raw_preview, self.sse_stdout_ring_bytes)
         truncated = bool(payload.get("output_truncated") or was_capped)
         cmd_id = str(payload["cmd_id"]) if payload.get("cmd_id") is not None else None
@@ -1486,7 +1649,7 @@ class SessionEngine:
         with self._lock, self.db.transaction() as conn:
             row = self._require_agent(conn, agent_name)
             turn_num = int(row["turn_number"])
-            if description:
+            if description and kind == "command":
                 conn.execute(
                     "UPDATE agents SET current_activity_desc = ?, current_activity_cmd = ?, "
                     "current_activity_started_at = COALESCE(current_activity_started_at, ?) WHERE name = ?",

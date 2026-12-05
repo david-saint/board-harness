@@ -389,21 +389,27 @@ export function App() {
     [openAgentFocus],
   );
 
+  // Trigger debounced snapshot resync cleanly when applySSEDelta bumps snapshotRefreshSeq
+  useEffect(() => {
+    if (store.snapshotRefreshSeq > 0) {
+      scheduleSnapshotRefresh();
+    }
+  }, [store.snapshotRefreshSeq, scheduleSnapshotRefresh]);
+
   // Subscribe to EventSource('/api/events') once booted
   useEffect(() => {
     if (boot.status !== "ready") return;
 
     const unsubscribe = subscribeSessionEvents({
       onDelta: (eventType, payload, eventId) => {
-        let shouldRefresh = false;
         setStore((prev) => {
           const res = applySSEDelta(prev, eventType, payload, eventId);
-          shouldRefresh = res.needsSnapshotRefresh;
-          return res.state;
+          if (!res.needsSnapshotRefresh) return res.state;
+          return {
+            ...res.state,
+            snapshotRefreshSeq: res.state.snapshotRefreshSeq + 1,
+          };
         });
-        if (shouldRefresh) {
-          scheduleSnapshotRefresh();
-        }
       },
       onNotification: (event) => {
         dispatchBrowserNotification(event);
@@ -522,14 +528,14 @@ export function App() {
     const active =
       panels.find((p) => p.offset + p.width * 0.5 > rowScrollLeft) ?? panels[0];
 
-    // Panels cut off or off-screen to the right (visible share < 50% and extending past right edge)
+    // Panels cut off or off-screen to the right (hide once a meaningful slice is already interactive)
     const cutOff = panels.filter((p) => {
       if (p.offset + p.width <= viewRight + 8) return false;
       const visiblePx = Math.max(
         0,
         Math.min(p.offset + p.width, viewRight) - Math.max(p.offset, rowScrollLeft),
       );
-      return visiblePx < p.width * 0.5;
+      return visiblePx < Math.min(p.width * 0.5, 220);
     });
 
     return {
@@ -790,9 +796,13 @@ export function App() {
       ? snapshot.agents.find((a) => a.name === focusedPanel.name) ?? null
       : null;
 
-  const cutOffLabel = cutOffRightPanels
-    .map((p) => (p.kind === "folder" ? "folder" : p.name))
-    .join(", ");
+  const cutOffNames = cutOffRightPanels.map((p) =>
+    p.kind === "folder" ? "folder" : p.name,
+  );
+  const cutOffLabel =
+    cutOffNames.length <= 3
+      ? cutOffNames.join(", ")
+      : `${cutOffNames.slice(0, 2).join(", ")} +${cutOffNames.length - 2}`;
 
   return (
     <div className="desks-page">
@@ -834,13 +844,13 @@ export function App() {
         </div>
       )}
 
-      <main className="desks-main">
+      <main className={`desks-main${focusedPanel !== null ? " is-focus" : ""}`}>
         {focusedPanel === null ? (
           <>
             <div ref={rowRef} className="desks-row">
               <BoardPanel
                 posts={snapshot.posts}
-                agentNames={agentNames}
+                agents={snapshot.agents}
                 sharedFiles={snapshot.shared_files}
                 stopping={store.stopping}
                 jumpToPostId={jumpToPostId}
@@ -853,6 +863,7 @@ export function App() {
                 <DeskPanel
                   key={agent.name}
                   agent={agent}
+                  agentNames={agentNames}
                   liveOutput={store.liveOutputByAgent[agent.name] ?? ""}
                   nowMs={nowMs}
                   stopping={store.stopping}
@@ -908,37 +919,41 @@ export function App() {
               />
             ))}
 
-            {/* Focused Desk or Shared Folder */}
-            {focusedAgent ? (
-              <DeskFocusView
-                agent={focusedAgent}
-                transcript={store.transcriptsByAgent[focusedAgent.name]}
-                transcriptLoading={
-                  transcriptLoadingAgent === focusedAgent.name
-                }
-                liveOutput={store.liveOutputByAgent[focusedAgent.name] ?? ""}
-                nowMs={nowMs}
-                stopping={store.stopping}
-                onBackToRow={() => exitFocusToPanel(`agent:${focusedAgent.name}`)}
-                onInterrupt={handleInterruptAgent}
-                onPause={handlePauseAgent}
-                onUnpause={handleUnpauseAgent}
-                onRestart={handleRestartAgent}
-                onSendDM={handleSendDM}
-                onLoadFullOutput={handleLoadFullOutput}
-                onJumpToPost={handleJumpToPost}
-                onOpenSharedFile={(path) => openFolderFocus(path)}
-              />
-            ) : (
-              <FolderFocusView
-                files={snapshot.shared_files}
-                selectedPath={selectedSharedPath}
-                hostSharedPath={snapshot.session.host_shared_path}
-                sharedRevision={store.sharedRevision}
-                onSelectPath={setSelectedSharedPath}
-                onBackToRow={() => exitFocusToPanel("folder")}
-              />
-            )}
+            {/* Focused Desk or Shared Folder (container-query host ensures active pane stays responsive & uncrushed) */}
+            <div className="focus-pane-host">
+              {focusedAgent ? (
+                <DeskFocusView
+                  key={focusedAgent.name}
+                  agent={focusedAgent}
+                  agentNames={agentNames}
+                  transcript={store.transcriptsByAgent[focusedAgent.name]}
+                  transcriptLoading={
+                    transcriptLoadingAgent === focusedAgent.name
+                  }
+                  liveOutput={store.liveOutputByAgent[focusedAgent.name] ?? ""}
+                  nowMs={nowMs}
+                  stopping={store.stopping}
+                  onBackToRow={() => exitFocusToPanel(`agent:${focusedAgent.name}`)}
+                  onInterrupt={handleInterruptAgent}
+                  onPause={handlePauseAgent}
+                  onUnpause={handleUnpauseAgent}
+                  onRestart={handleRestartAgent}
+                  onSendDM={handleSendDM}
+                  onLoadFullOutput={handleLoadFullOutput}
+                  onJumpToPost={handleJumpToPost}
+                  onOpenSharedFile={(path) => openFolderFocus(path)}
+                />
+              ) : (
+                <FolderFocusView
+                  files={snapshot.shared_files}
+                  selectedPath={selectedSharedPath}
+                  hostSharedPath={snapshot.session.host_shared_path}
+                  sharedRevision={store.sharedRevision}
+                  onSelectPath={setSelectedSharedPath}
+                  onBackToRow={() => exitFocusToPanel("folder")}
+                />
+              )}
+            </div>
 
             {/* Slim vertical tabs for panels after the focused panel */}
             {panels.slice(focusedIndex + 1).map((panel) => (

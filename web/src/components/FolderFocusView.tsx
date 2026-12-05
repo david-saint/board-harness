@@ -369,6 +369,8 @@ export function FolderFocusView({
         )}
       </div>
 
+      {/* Columns 2 & 3 wrapper: `display: contents` when wide (3-col), clean scroll column when narrow (2-col) */}
+      <div className="folder-main-col">
       {/* Column 2: File content / diff viewer */}
       <div className="folder-viewer">
         <div className="folder-viewer-head is-focus">
@@ -532,6 +534,7 @@ export function FolderFocusView({
           </div>
         )}
       </aside>
+      </div>
     </section>
   );
 }

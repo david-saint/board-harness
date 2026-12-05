@@ -16,6 +16,7 @@ export interface SessionStoreState {
   liveOutputByAgent: Record<string, string>;
   transcriptsByAgent: Record<string, AgentStepView[]>;
   sharedRevision: number;
+  snapshotRefreshSeq: number;
   stopping: boolean;
 }
 
@@ -24,6 +25,7 @@ export const INITIAL_STORE_STATE: SessionStoreState = {
   liveOutputByAgent: {},
   transcriptsByAgent: {},
   sharedRevision: 0,
+  snapshotRefreshSeq: 0,
   stopping: false,
 };
 

@@ -47,13 +47,13 @@ export function formatAgentSpend(spend: SpendTotals): {
   label: string;
   title: string;
 } {
+  // output_tokens already includes reasoning_tokens per server CostMeter contract.
   const totalTokens =
     spend.input_tokens +
     spend.cached_input_tokens +
     spend.cache_write_tokens +
-    spend.output_tokens +
-    spend.reasoning_tokens;
-  const tokenSummary = `${totalTokens.toLocaleString()} tokens (${spend.input_tokens.toLocaleString()} in, ${spend.output_tokens.toLocaleString()} out${spend.reasoning_tokens > 0 ? `, ${spend.reasoning_tokens.toLocaleString()} reasoning` : ""})`;
+    spend.output_tokens;
+  const tokenSummary = `${totalTokens.toLocaleString()} tokens (${spend.input_tokens.toLocaleString()} in, ${spend.output_tokens.toLocaleString()} out${spend.reasoning_tokens > 0 ? ` incl. ${spend.reasoning_tokens.toLocaleString()} reasoning` : ""})`;
   if (!spend.cost_known && spend.cost_usd === 0) {
     return {
       label: "cost unknown",
@@ -344,21 +344,162 @@ function escapeHtml(raw: string): string {
 
 function isSafeUrl(href: string | null | undefined): boolean {
   if (!href) return false;
-  const trimmed = href.trim().toLowerCase();
+  // Strip ASCII control characters and surrounding whitespace to defeat browser URL parser tricks.
+  const normalized = href.replace(/[\u0000-\u001f\u007f]+/g, "").trim();
+  if (!normalized) return false;
   if (
-    trimmed.startsWith("javascript:") ||
-    trimmed.startsWith("data:") ||
-    trimmed.startsWith("vbscript:")
+    normalized.startsWith("#") ||
+    normalized.startsWith("/") ||
+    normalized.startsWith("./") ||
+    normalized.startsWith("../")
   ) {
-    return false;
+    // Reject protocol-relative //host URLs.
+    return !normalized.startsWith("//");
   }
-  return true;
+  const lower = normalized.toLowerCase();
+  if (
+    lower.startsWith("http://") ||
+    lower.startsWith("https://") ||
+    lower.startsWith("mailto:")
+  ) {
+    return true;
+  }
+  // Allow scheme-less relative paths (no colon before first path/query/fragment delimiter).
+  return !/^[^/?#]*:/.test(normalized);
+}
+
+const ALLOWED_MD_TAGS = new Set([
+  "p",
+  "br",
+  "hr",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "strong",
+  "b",
+  "em",
+  "i",
+  "del",
+  "s",
+  "code",
+  "pre",
+  "blockquote",
+  "ul",
+  "ol",
+  "li",
+  "table",
+  "thead",
+  "tbody",
+  "tr",
+  "th",
+  "td",
+  "a",
+  "img",
+  "span",
+  "div",
+  "input",
+]);
+
+const DROP_SUBTREE_TAGS = new Set([
+  "script",
+  "style",
+  "iframe",
+  "object",
+  "embed",
+  "svg",
+  "math",
+  "form",
+  "template",
+]);
+
+function sanitizeRenderedHtml(rawHtml: string): string {
+  if (typeof DOMParser === "undefined") {
+    return escapeHtml(rawHtml);
+  }
+  const doc = new DOMParser().parseFromString(rawHtml, "text/html");
+
+  const cleanNode = (node: Node) => {
+    const children = Array.from(node.childNodes);
+    for (const child of children) {
+      if (child.nodeType === Node.COMMENT_NODE) {
+        node.removeChild(child);
+        continue;
+      }
+      if (child.nodeType !== Node.ELEMENT_NODE) {
+        continue;
+      }
+      const el = child as Element;
+      const tag = el.tagName.toLowerCase();
+      if (DROP_SUBTREE_TAGS.has(tag)) {
+        node.removeChild(el);
+        continue;
+      }
+      if (!ALLOWED_MD_TAGS.has(tag)) {
+        // Replace disallowed wrapper with plain text to avoid executing or smuggling markup.
+        const textNode = doc.createTextNode(el.textContent ?? "");
+        node.replaceChild(textNode, el);
+        continue;
+      }
+
+      // Strip all attributes except strict per-tag allowlist.
+      for (const attr of Array.from(el.attributes)) {
+        const name = attr.name.toLowerCase();
+        const val = attr.value;
+        if (tag === "a" && (name === "href" || name === "title")) {
+          if (name === "href" && !isSafeUrl(val)) {
+            el.removeAttribute(attr.name);
+          }
+          continue;
+        }
+        if (tag === "img" && (name === "src" || name === "alt" || name === "title")) {
+          if (name === "src" && !isSafeUrl(val)) {
+            el.removeAttribute(attr.name);
+          }
+          continue;
+        }
+        if (tag === "input" && name === "type" && val.toLowerCase() === "checkbox") {
+          continue;
+        }
+        if (tag === "input" && (name === "checked" || name === "disabled")) {
+          continue;
+        }
+        if ((tag === "th" || tag === "td") && (name === "colspan" || name === "rowspan")) {
+          continue;
+        }
+        if (tag === "code" && name === "class" && /^language-[a-zA-Z0-9_-]+$/.test(val)) {
+          continue;
+        }
+        el.removeAttribute(attr.name);
+      }
+
+      if (tag === "a") {
+        if (el.hasAttribute("href")) {
+          el.setAttribute("target", "_blank");
+          el.setAttribute("rel", "noopener noreferrer");
+        }
+      } else if (tag === "input") {
+        if (el.getAttribute("type")?.toLowerCase() !== "checkbox") {
+          node.removeChild(el);
+          continue;
+        }
+        el.setAttribute("disabled", "");
+      }
+
+      cleanNode(el);
+    }
+  };
+
+  cleanNode(doc.body);
+  return doc.body.innerHTML;
 }
 
 const safeRenderer = new marked.Renderer();
 safeRenderer.html = ({ text }) => escapeHtml(text);
-safeRenderer.link = ({ href, title, tokens }) => {
-  const label = marked.Parser.parseInline(tokens);
+safeRenderer.link = function ({ href, title, tokens }) {
+  const label = this.parser.parseInline(tokens);
   if (!isSafeUrl(href)) {
     return label;
   }
@@ -374,7 +515,7 @@ safeRenderer.image = ({ href, title, text }) => {
   return `<img src="${safeHref}" alt="${alt}"${titleAttr} />`;
 };
 
-/** Safely render Markdown to HTML with raw HTML escaped and unsafe URLs blocked. */
+/** Safely render Markdown to HTML with raw HTML escaped, strict URL allowlist, and DOM sanitization. */
 export function renderSafeMarkdown(markdown: string): string {
   const result = marked.parse(markdown, {
     async: false,
@@ -382,7 +523,7 @@ export function renderSafeMarkdown(markdown: string): string {
     breaks: false,
     renderer: safeRenderer,
   });
-  return typeof result === "string" ? result : "";
+  return typeof result === "string" ? sanitizeRenderedHtml(result) : "";
 }
 
 export function isMarkdownPath(path: string): boolean {

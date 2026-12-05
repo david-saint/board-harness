@@ -155,6 +155,7 @@ def _handle_post(args: list[str], *, transport: httpx.BaseTransport | None) -> i
     except RuntimeError as exc:
         return _err(f"error: {exc}")
 
+    clean_body = scrub_tokens(body, [token])
     try:
         with httpx.Client(
             base_url=server_url,
@@ -163,7 +164,7 @@ def _handle_post(args: list[str], *, transport: httpx.BaseTransport | None) -> i
             timeout=30.0,
             trust_env=False,
         ) as client:
-            resp = client.post("/agent/board/post", json={"body": body})
+            resp = client.post("/agent/board/post", json={"body": clean_body})
     except httpx.HTTPError as exc:
         return _err(f"error: failed to reach board server: {exc}", token)
 

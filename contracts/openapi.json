@@ -1973,6 +1973,16 @@
               "title": "Name",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "container_started",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Container Started",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {

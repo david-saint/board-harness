@@ -292,9 +292,6 @@ class BoardAgent(Agent):
             self._client.post("/agent/shared/cmd-end", json=payload.model_dump(mode="json"), timeout=10.0)
 
     def _on_observe(self, kind: str, data: dict[str, Any]) -> None:
-        if kind == "stream":
-            return
-
         if kind == "tool_start" and data.get("name") == "bash":
             args = data.get("args")
             desc = str(args.get("description") or "") if isinstance(args, dict) else ""
@@ -302,6 +299,17 @@ class BoardAgent(Agent):
             with self._cmd_lock:
                 self._pending_cmd_desc = desc
                 self._pending_cmd_output_path = str(out_path) if out_path else None
+
+        if kind not in (
+            "tool_start",
+            "retry",
+            "transport_fallback",
+            "compaction_start",
+            "assistant",
+            "error",
+            "notice",
+        ):
+            return
 
         scrubbed_data = _scrub_obj(data, self._token)
         event_payload: dict[str, Any] = {
@@ -332,9 +340,12 @@ class BoardAgent(Agent):
         resp.raise_for_status()
         return AgentPollResponse.model_validate(resp.json())
 
-    def ack_wake(self, wake_seq: int) -> None:
+    def ack_wake(self, wake_seq: int) -> bool:
         resp = self._client.post("/agent/wake-ack", json={"wake_seq": wake_seq}, timeout=10.0)
+        if resp.status_code == 409:
+            return False
         resp.raise_for_status()
+        return True
 
     def report_turn_end(self, reply_text: str) -> TurnEndResponse:
         req = TurnEndRequest(
@@ -376,20 +387,27 @@ def run_wrapper(
 
     stop_event = threading.Event()
     failed_event = threading.Event()
+    wake_lock = threading.Lock()
+    claimed_wake_seq: int = -1
     turn_thread: threading.Thread | None = None
 
     def _run_turn_chain(initial_wake: WakePayload) -> None:
+        nonlocal claimed_wake_seq
         current_wake: WakePayload | None = initial_wake
         try:
             while current_wake is not None:
                 if stop_event.is_set():
                     return
-                agent.ack_wake(current_wake.wake_seq)
+                if not agent.ack_wake(current_wake.wake_seq):
+                    return
                 prompt_text = format_wake_message(current_wake)
                 status, summary = agent.submit(prompt_text, clear_cancel=False)
                 if status in ("replied", "done"):
                     end_resp = agent.report_turn_end(summary)
                     if end_resp.action == "continue" and end_resp.wake is not None:
+                        with wake_lock:
+                            if end_resp.wake.wake_seq > claimed_wake_seq:
+                                claimed_wake_seq = end_resp.wake.wake_seq
                         current_wake = end_resp.wake
                         continue
                     return
@@ -442,6 +460,8 @@ def run_wrapper(
 
             if poll.restart:
                 _join_turn(cancel_if_running=True)
+                with wake_lock:
+                    claimed_wake_seq = -1
                 failed_event.clear()
                 agent.reset_cancel()
 
@@ -456,15 +476,22 @@ def run_wrapper(
                     agent.queue_message(f"Direct message from user:\n{dm.body}")
 
             if poll.wake is not None and not failed_event.is_set():
-                _join_turn(cancel_if_running=False)
-                agent.reset_cancel()
-                turn_thread = threading.Thread(
-                    target=_run_turn_chain,
-                    args=(poll.wake,),
-                    daemon=True,
-                    name="board-agent-turn",
-                )
-                turn_thread.start()
+                if turn_thread is not None and not turn_thread.is_alive():
+                    turn_thread = None
+                if turn_thread is None:
+                    with wake_lock:
+                        already_claimed = poll.wake.wake_seq <= claimed_wake_seq
+                        if not already_claimed:
+                            claimed_wake_seq = poll.wake.wake_seq
+                    if not already_claimed:
+                        agent.reset_cancel()
+                        turn_thread = threading.Thread(
+                            target=_run_turn_chain,
+                            args=(poll.wake,),
+                            daemon=True,
+                            name="board-agent-turn",
+                        )
+                        turn_thread.start()
 
             sleep(poll_interval_s)
     finally:

@@ -60,13 +60,22 @@ def build_agent_router(
             return board.read_range(agent_name, s, e, mark_read=True)
         return board.read_unread(agent_name, mark_read=True)
 
+    def _scrub_obj(val: Any) -> Any:
+        if isinstance(val, str):
+            return auth.scrubber.scrub(val)
+        if isinstance(val, list):
+            return [_scrub_obj(item) for item in val]
+        if isinstance(val, dict):
+            return {k: _scrub_obj(v) for k, v in val.items()}
+        return val
+
     @router.post("/board/post", response_model=PostView, status_code=201)
     def post_board(
         req: _AgentPostRequest,
         agent_name: str = Depends(require_agent),
     ) -> PostView:
         try:
-            return engine.post_from_agent(agent_name, req.body)
+            return engine.post_from_agent(agent_name, auth.scrubber.scrub(req.body))
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -95,7 +104,7 @@ def build_agent_router(
     ) -> TurnEndResponse:
         return engine.complete_turn(
             agent_name,
-            req.reply_text,
+            auth.scrubber.scrub(req.reply_text),
             last_seen_post_id=req.last_seen_post_id,
         )
 
@@ -104,7 +113,7 @@ def build_agent_router(
         payload: dict[str, Any],
         agent_name: str = Depends(require_agent),
     ) -> dict[str, bool]:
-        engine.record_agent_event(agent_name, payload)
+        engine.record_agent_event(agent_name, _scrub_obj(payload))
         return {"ok": True}
 
     @router.post("/shared/cmd-start")
@@ -112,7 +121,13 @@ def build_agent_router(
         req: CommandStartRequest,
         agent_name: str = Depends(require_agent),
     ) -> dict[str, int]:
-        recorded = engine.record_command_start(agent_name, req)
+        scrubbed_req = req.model_copy(
+            update={
+                "description": auth.scrubber.scrub(req.description),
+                "command": auth.scrubber.scrub(req.command),
+            }
+        )
+        recorded = engine.record_command_start(agent_name, scrubbed_req)
         return {"recorded": recorded}
 
     @router.post("/shared/cmd-end")
@@ -120,7 +135,10 @@ def build_agent_router(
         req: CommandEndRequest,
         agent_name: str = Depends(require_agent),
     ) -> dict[str, int]:
-        recorded = engine.record_command_end(agent_name, req, session_dir=session_dir)
+        scrubbed_req = req.model_copy(
+            update={"output_preview": auth.scrubber.scrub(req.output_preview)}
+        )
+        recorded = engine.record_command_end(agent_name, scrubbed_req, session_dir=session_dir)
         return {"recorded": recorded}
 
     @router.post("/heartbeat")
@@ -136,7 +154,11 @@ def build_agent_router(
         req: _AgentFailedRequest,
         agent_name: str = Depends(require_agent),
     ) -> dict[str, bool]:
-        engine.mark_agent_failed(agent_name, req.reason, container_alive=req.container_alive)
+        engine.mark_agent_failed(
+            agent_name,
+            auth.scrubber.scrub(req.reason),
+            container_alive=req.container_alive,
+        )
         return {"ok": True}
 
     return router

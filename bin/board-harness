@@ -34,9 +34,9 @@ Launcher commands:
     --file PATH              Starting file or folder to copy into /shared (repeatable)
   resume <session_dir>     Resume a stopped session without recreating agent containers
   stop <session_dir>       Stop a running session (preserves agent containers & packages)
-  restart <session_dir> <agent>
+  restart [session_dir] <agent>
                            Restart a failed agent (starts container if dead)
-  open <session_dir>       Mint a fresh single-use web UI link and open it in the browser
+  open [session_dir]       Mint a fresh single-use web UI link and open it in the browser
   delete <session_dir> [--yes]
                            Remove containers, networks, and (if confirmed) session folder
 
@@ -64,6 +64,37 @@ live_server_containers() {
     docker ps --filter "label=board-harness.role=server" --format '{{.Names}}'
 }
 
+abs_existing_dir() {
+    (cd -- "$1" && pwd -P)
+}
+
+abs_path() {
+    case "$1" in
+        /*) printf '%s\n' "$1" ;;
+        *)
+            _bh_pdir=$(dirname -- "$1")
+            _bh_pbase=$(basename -- "$1")
+            if [ -d "$_bh_pdir" ]; then
+                _bh_absdir=$(cd -- "$_bh_pdir" && pwd -P)
+                case "$_bh_absdir" in
+                    /) printf '/%s\n' "$_bh_pbase" ;;
+                    *) printf '%s/%s\n' "$_bh_absdir" "$_bh_pbase" ;;
+                esac
+            else
+                printf '%s/%s\n' "$(pwd -P)" "$1"
+            fi
+            ;;
+    esac
+}
+
+resolve_live_session_dir() {
+    _bh_srv=$(live_server_containers | head -n 1)
+    [ -n "$_bh_srv" ] || die "no running board-harness session found; pass <session_dir> explicitly"
+    _bh_src=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/session"}}{{.Source}}{{end}}{{end}}' "$_bh_srv" 2>/dev/null || true)
+    [ -n "$_bh_src" ] && [ -d "$_bh_src" ] || die "could not locate session directory for running server $_bh_srv; pass <session_dir> explicitly"
+    abs_existing_dir "$_bh_src"
+}
+
 run_plan_lines() {
     _bh_plan="$1"
     # Execute each single-line shlex.quote-escaped command in order, failing fast.
@@ -81,27 +112,59 @@ invoke_helper() {
 
     if [ -n "$_bh_mount_dir" ] && [ -f "$CONFIG_PATH" ]; then
         docker run --rm --entrypoint board-harness-helper \
+            -e "HOME=${HOME}" \
             -v "${CONFIG_PATH}:/etc/board-harness/config.toml:ro" \
             -e "BOARD_HARNESS_CONFIG=/etc/board-harness/config.toml" \
             -v "${_bh_mount_dir}:/work-session:ro" \
             "$SERVER_IMAGE" "$@"
     elif [ -n "$_bh_mount_dir" ]; then
         docker run --rm --entrypoint board-harness-helper \
+            -e "HOME=${HOME}" \
             -v "${_bh_mount_dir}:/work-session:ro" \
             "$SERVER_IMAGE" "$@"
     elif [ -f "$CONFIG_PATH" ]; then
         docker run --rm --entrypoint board-harness-helper \
+            -e "HOME=${HOME}" \
             -v "${CONFIG_PATH}:/etc/board-harness/config.toml:ro" \
             -e "BOARD_HARNESS_CONFIG=/etc/board-harness/config.toml" \
             "$SERVER_IMAGE" "$@"
     else
         docker run --rm --entrypoint board-harness-helper \
+            -e "HOME=${HOME}" \
             "$SERVER_IMAGE" "$@"
     fi
 }
 
 cmd_start() {
     _bh_live=$(live_server_containers)
+    # Canonicalize any relative host paths passed via --session-dir, --problem-file, or --file.
+    _bh_argc=$#
+    _bh_i=0
+    while [ "$_bh_i" -lt "$_bh_argc" ]; do
+        _bh_arg="$1"
+        shift
+        _bh_i=$((_bh_i + 1))
+        case "$_bh_arg" in
+            --session-dir|--problem-file|--file)
+                if [ "$_bh_i" -lt "$_bh_argc" ]; then
+                    _bh_next="$1"
+                    shift
+                    _bh_i=$((_bh_i + 1))
+                    set -- "$@" "$_bh_arg" "$(abs_path "$_bh_next")"
+                else
+                    set -- "$@" "$_bh_arg"
+                fi
+                ;;
+            --session-dir=*|--problem-file=*|--file=*)
+                _bh_opt="${_bh_arg%%=*}"
+                _bh_val="${_bh_arg#*=}"
+                set -- "$@" "${_bh_opt}=$(abs_path "$_bh_val")"
+                ;;
+            *)
+                set -- "$@" "$_bh_arg"
+                ;;
+        esac
+    done
     set -- start "$@"
     for _bh_var in ANTHROPIC_API_KEY GEMINI_API_KEY OPENROUTER_API_KEY; do
         eval "_bh_val=\${${_bh_var}:-}"
@@ -125,6 +188,7 @@ cmd_resume() {
     _bh_sdir="$1"
     shift
     [ -d "$_bh_sdir" ] || die "session directory does not exist: $_bh_sdir"
+    _bh_sdir=$(abs_existing_dir "$_bh_sdir")
     _bh_live=$(live_server_containers)
     set -- resume /work-session --host-session-dir "$_bh_sdir" "$@"
     for _bh_var in ANTHROPIC_API_KEY GEMINI_API_KEY OPENROUTER_API_KEY; do
@@ -148,23 +212,35 @@ cmd_stop() {
     [ $# -ge 1 ] || die "usage: board-harness stop <session_dir>"
     _bh_sdir="$1"
     [ -d "$_bh_sdir" ] || die "session directory does not exist: $_bh_sdir"
+    _bh_sdir=$(abs_existing_dir "$_bh_sdir")
     _bh_plan=$(invoke_helper "$_bh_sdir" stop /work-session --host-session-dir "$_bh_sdir")
     run_plan_lines "$_bh_plan"
 }
 
 cmd_restart() {
-    [ $# -ge 2 ] || die "usage: board-harness restart <session_dir> <agent_name>"
-    _bh_sdir="$1"
-    _bh_agent="$2"
-    [ -d "$_bh_sdir" ] || die "session directory does not exist: $_bh_sdir"
+    if [ $# -eq 1 ]; then
+        _bh_agent="$1"
+        _bh_sdir=$(resolve_live_session_dir)
+    elif [ $# -ge 2 ]; then
+        _bh_sdir="$1"
+        _bh_agent="$2"
+        [ -d "$_bh_sdir" ] || die "session directory does not exist: $_bh_sdir"
+        _bh_sdir=$(abs_existing_dir "$_bh_sdir")
+    else
+        die "usage: board-harness restart [session_dir] <agent_name>"
+    fi
     _bh_plan=$(invoke_helper "$_bh_sdir" restart /work-session "$_bh_agent" --host-session-dir "$_bh_sdir")
     run_plan_lines "$_bh_plan"
 }
 
 cmd_open() {
-    [ $# -ge 1 ] || die "usage: board-harness open <session_dir>"
-    _bh_sdir="$1"
-    [ -d "$_bh_sdir" ] || die "session directory does not exist: $_bh_sdir"
+    if [ $# -eq 0 ]; then
+        _bh_sdir=$(resolve_live_session_dir)
+    else
+        _bh_sdir="$1"
+        [ -d "$_bh_sdir" ] || die "session directory does not exist: $_bh_sdir"
+        _bh_sdir=$(abs_existing_dir "$_bh_sdir")
+    fi
     _bh_plan=$(invoke_helper "$_bh_sdir" open /work-session --host-session-dir "$_bh_sdir")
     run_plan_lines "$_bh_plan"
 }
@@ -174,6 +250,7 @@ cmd_delete() {
     _bh_sdir="$1"
     shift
     [ -d "$_bh_sdir" ] || die "session directory does not exist: $_bh_sdir"
+    _bh_sdir=$(abs_existing_dir "$_bh_sdir")
 
     _bh_remove_folder=0
     while [ $# -gt 0 ]; do

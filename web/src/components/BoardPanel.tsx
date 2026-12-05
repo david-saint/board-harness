@@ -6,8 +6,8 @@ import {
   useRef,
   useState,
 } from "react";
-import type { FormEvent, KeyboardEvent } from "react";
-import type { PostView, SharedFileView } from "../api/types";
+import type { FormEvent } from "react";
+import type { AgentView, PostView, SharedFileView } from "../api/types";
 import {
   formatSharedAuthorMeta,
   formatTime,
@@ -16,17 +16,19 @@ import {
 } from "../utils/format";
 import { attachScrollReveal } from "../utils/scrollReveal";
 import {
-  ArrowRightIcon,
   ChevronUpIcon,
   FileCardPageIcon,
   HarnessMarkIcon,
+  ReturnKeyIcon,
   SearchIcon,
   WakeWaveIcon,
 } from "./Icons";
+import { RichMessageField } from "./RichMessageField";
+import { StateMark } from "./StateMark";
 
 interface BoardPanelProps {
   posts: PostView[];
-  agentNames: string[];
+  agents: AgentView[];
   sharedFiles: SharedFileView[];
   stopping: boolean;
   jumpToPostId: number | null;
@@ -35,19 +37,27 @@ interface BoardPanelProps {
   onOpenSharedFile: (path: string) => void;
 }
 
-function formatAgentPlaceholder(agentNames: string[]): string {
-  if (agentNames.length === 0) {
-    return "Write to everyone. @all for all.";
+function escapeRegExp(raw: string): string {
+  return raw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function hasMention(text: string, target: string): boolean {
+  const re = new RegExp(`(?<![\\w])@${escapeRegExp(target)}(?![\\w-])`, "i");
+  return re.test(text);
+}
+
+function toggleMentionInText(text: string, target: string): string {
+  const re = new RegExp(`(?<![\\w])@${escapeRegExp(target)}(?![\\w-])`, "gi");
+  if (re.test(text)) {
+    return text
+      .replace(new RegExp(`(?<![\\w])@${escapeRegExp(target)}(?![\\w-])[ \\t]*`, "gi"), "")
+      .replace(/[ \t]{2,}/g, " ")
+      .replace(/^[ \t]+/, "");
   }
-  if (agentNames.length === 1) {
-    return `Write to everyone. @${agentNames[0]} to address them, @all for all.`;
-  }
-  const head = agentNames
-    .slice(0, -1)
-    .map((n) => `@${n}`)
-    .join(", ");
-  const last = `@${agentNames[agentNames.length - 1]}`;
-  return `Write to everyone. ${head} or ${last} to address one, @all for all.`;
+  const token = `@${target}`;
+  if (!text) return `${token} `;
+  if (/\s$/.test(text)) return `${text}${token} `;
+  return `${text} ${token} `;
 }
 
 function formatWokeLine(wokeAgents: string[]): string {
@@ -88,7 +98,7 @@ function renderSystemBody(body: string) {
 
 export function BoardPanel({
   posts,
-  agentNames,
+  agents,
   sharedFiles,
   stopping,
   jumpToPostId,
@@ -96,6 +106,8 @@ export function BoardPanel({
   onCreatePost,
   onOpenSharedFile,
 }: BoardPanelProps) {
+  const agentNames = useMemo(() => agents.map((a) => a.name), [agents]);
+  const composeInputRef = useRef<HTMLTextAreaElement | null>(null);
   const [search, setSearch] = useState("");
   const [memberFilter, setMemberFilter] = useState<string>("all");
   const [draft, setDraft] = useState("");
@@ -259,12 +271,20 @@ export function BoardPanel({
     void submitPost();
   };
 
-  const handleComposerKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-      e.preventDefault();
-      void submitPost();
-    }
+  const handleToggleMention = (target: string) => {
+    if (stopping || submitting) return;
+    setDraft((prev) => toggleMentionInText(prev, target));
+    window.requestAnimationFrame(() => {
+      const el = composeInputRef.current;
+      if (el) {
+        el.focus();
+        const end = el.value.length;
+        el.setSelectionRange(end, end);
+      }
+    });
   };
+
+  const canPost = !stopping && !submitting && draft.trim().length > 0;
 
   const isFiltered = search.trim().length > 0 || memberFilter !== "all";
   const countSubtitle = isFiltered
@@ -526,29 +546,60 @@ export function BoardPanel({
         <label htmlFor="board-compose" className="board-composer-label">
           Post to the board
         </label>
-        <textarea
-          id="board-compose"
-          rows={2}
-          value={draft}
-          disabled={stopping || submitting}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={handleComposerKeyDown}
-          placeholder={formatAgentPlaceholder(agentNames)}
-        />
-        {error && <p className="form-error">{error}</p>}
-        <div className="board-composer-foot">
-          <span className="board-composer-hint">
-            Any post from you wakes every idle agent.
-          </span>
-          <button
-            type="submit"
-            className="btn-primary"
-            disabled={stopping || submitting || draft.trim().length === 0}
-          >
-            <ArrowRightIcon size={15} />
-            {submitting ? "Posting…" : "Post"}
-          </button>
+        <div className="msg-tray msg-tray-board">
+          <RichMessageField
+            id="board-compose"
+            value={draft}
+            onChange={setDraft}
+            onSubmit={() => void submitPost()}
+            placeholder="Write to everyone. @name an agent to address it."
+            disabled={stopping || submitting}
+            minRows={3}
+            validMentions={agentNames}
+            textareaRef={composeInputRef}
+          />
+          <div className="msg-tray-bar">
+            <span className="msg-to-label">To</span>
+            <div className="msg-to-toggles" role="group" aria-label="Address agents">
+              <button
+                type="button"
+                className="msg-to-toggle"
+                aria-pressed={hasMention(draft, "all")}
+                aria-label="Address everyone"
+                disabled={stopping || submitting}
+                onClick={() => handleToggleMention("all")}
+              >
+                @all
+              </button>
+              {agents.map((agent) => (
+                <button
+                  key={agent.name}
+                  type="button"
+                  className="msg-to-toggle"
+                  aria-pressed={hasMention(draft, agent.name)}
+                  aria-label={`Address ${agent.name}`}
+                  disabled={stopping || submitting}
+                  onClick={() => handleToggleMention(agent.name)}
+                >
+                  <StateMark state={agent.state} size={9} />@{agent.name}
+                </button>
+              ))}
+            </div>
+            <button
+              type="submit"
+              className={`msg-key msg-key-post${canPost ? " is-raised" : ""}`}
+              aria-disabled={!canPost}
+              title={canPost ? "Post to the board (Return)" : "Type a message to post"}
+            >
+              {submitting ? "Posting…" : "Post"}
+              <ReturnKeyIcon size={14} />
+            </button>
+          </div>
         </div>
+        {error && <p className="form-error">{error}</p>}
+        <span className="board-composer-hint">
+          Any post from you wakes every idle agent.
+        </span>
       </form>
     </section>
   );

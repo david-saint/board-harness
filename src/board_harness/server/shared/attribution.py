@@ -170,7 +170,21 @@ class SharedFolderService:
 
     def command_started(self, agent_name: str, cmd_id: str, started_mono: float) -> None:
         with self._lock:
+            # Prune any orphaned prior command keys for this agent (one foreground command at a time).
+            stale = [k for k in self._active_commands if k[0] == agent_name and k[1] != cmd_id]
+            for k in stale:
+                self._active_commands.pop(k, None)
             self._active_commands[(agent_name, cmd_id)] = float(started_mono)
+
+    def clear_active_commands(self, agent_name: str | None = None) -> None:
+        """Evict leaked active-command intervals (for one agent on crash/turn-end, or all on resume)."""
+        with self._lock:
+            if agent_name is None:
+                self._active_commands.clear()
+                return
+            stale = [k for k in self._active_commands if k[0] == agent_name]
+            for k in stale:
+                self._active_commands.pop(k, None)
 
     def command_finished(
         self,
@@ -222,6 +236,9 @@ class SharedFolderService:
                 for rel in clean_deleted:
                     latest = self._latest_row_for_path(conn, rel)
                     if latest is None or latest["event_type"] == "deleted":
+                        retroactive_seqs.update(
+                            self._overlapping_prior_seqs(agent_name, start_mono, end_mono, rel)
+                        )
                         continue
                     prior_sha = latest["blob_sha256"]
                     if not bool(latest["is_symlink"]) and prior_sha is not None:
@@ -264,6 +281,9 @@ class SharedFolderService:
                             and bool(latest["is_symlink"])
                             and latest["symlink_target"] == entry.symlink_target
                         ):
+                            retroactive_seqs.update(
+                                self._overlapping_prior_seqs(agent_name, start_mono, end_mono, rel)
+                            )
                             continue
 
                         overlaps = self._overlapping_prior_seqs(agent_name, start_mono, end_mono, rel)
@@ -300,6 +320,9 @@ class SharedFolderService:
                             and not bool(latest["is_symlink"])
                             and latest["blob_sha256"] == digest
                         ):
+                            retroactive_seqs.update(
+                                self._overlapping_prior_seqs(agent_name, start_mono, end_mono, rel)
+                            )
                             continue
 
                         self.store.put_bytes(data)

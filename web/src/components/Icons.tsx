@@ -541,3 +541,23 @@ export function CloseIcon({ size = 16, className, style }: IconProps) {
     </svg>
   );
 }
+
+export function ReturnKeyIcon({ size = 16, className, style }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className={className}
+      style={{ ...baseStyle, ...style }}
+    >
+      <path d="M13 3.5v4.5a2 2 0 01-2 2H3.5M6.5 7L3.5 10l3 3" />
+    </svg>
+  );
+}

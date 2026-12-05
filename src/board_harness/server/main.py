@@ -6,6 +6,7 @@ import asyncio
 import contextlib
 import importlib
 import json
+import logging
 import os
 import secrets
 import tempfile
@@ -32,6 +33,38 @@ from board_harness.server.shared.attribution import SharedFolderService
 from board_harness.server.state.engine import SessionEngine
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
+logger = logging.getLogger(__name__)
+
+
+class _ScrubbingLogFilter(logging.Filter):
+    """Scrub registered tokens and `/proxy/<token>/` URLs out of server/uvicorn log records."""
+
+    def __init__(self, scrubber: TokenScrubber) -> None:
+        super().__init__()
+        self._scrubber = scrubber
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.msg, str):
+            record.msg = self._scrubber.scrub(record.msg)
+        if record.args:
+            if isinstance(record.args, tuple):
+                record.args = tuple(
+                    self._scrubber.scrub(a) if isinstance(a, str) else a for a in record.args
+                )
+            elif isinstance(record.args, dict):
+                record.args = {
+                    k: (self._scrubber.scrub(v) if isinstance(v, str) else v)
+                    for k, v in record.args.items()
+                }
+        return True
+
+
+def _install_log_scrubber(scrubber: TokenScrubber) -> None:
+    flt = _ScrubbingLogFilter(scrubber)
+    for name in ("", "uvicorn", "uvicorn.error", "uvicorn.access"):
+        target = logging.getLogger(name)
+        target.filters = [f for f in target.filters if not isinstance(f, _ScrubbingLogFilter)]
+        target.addFilter(flt)
 
 
 class _NotifyingUsageSink:
@@ -123,6 +156,7 @@ def _bootstrap_from_launcher_manifest(
     *,
     db: Database,
     engine: SessionEngine,
+    shared: SharedFolderService,
     session_dir: Path,
     cfg: HarnessConfig,
 ) -> None:
@@ -193,13 +227,22 @@ def _bootstrap_from_launcher_manifest(
                 ),
             )
 
+    # Baseline starting files already copied into /shared before agents boot, and advance
+    # each agent's shared cursor so starting files are not flagged as spurious mid-session edits.
+    shared.poll_out_of_command()
+    with db.transaction() as conn:
+        max_row = conn.execute("SELECT COALESCE(MAX(seq), 0) AS m FROM shared_events").fetchone()
+        baseline_seq = int(max_row["m"]) if max_row is not None else 0
+        if baseline_seq > 0:
+            conn.execute("UPDATE agents SET last_status_shared_seq = ?", (baseline_seq,))
+
     if problem_body:
         engine.post_from_user(problem_body)
 
 
-def _write_container_session_secret(secret: str, key_socket: Path | None) -> None:
+def _write_container_session_secret(secret: str) -> None:
     """Write `session_secret` strictly inside the server container's private `/run/board-harness` dir (0600)."""
-    run_dir = key_socket.parent if key_socket is not None else Path("/run/board-harness")
+    run_dir = Path("/run/board-harness")
     if not run_dir.is_dir():
         return
     secret_path = run_dir / "session_secret"
@@ -298,7 +341,9 @@ def build_runtime_app(
         if meta is not None:
             engine.resume_session()
     else:
-        _bootstrap_from_launcher_manifest(db=db, engine=engine, session_dir=session_dir, cfg=cfg)
+        _bootstrap_from_launcher_manifest(
+            db=db, engine=engine, shared=shared, session_dir=session_dir, cfg=cfg
+        )
 
     required_keys = _required_key_envs_from_db(db)
     vault, proxy, http_client = _try_wire_proxy_stack(
@@ -338,9 +383,14 @@ def build_runtime_app(
                     await asyncio.wait_for(stop_event.wait(), timeout=cfg.shared_poll_interval_s)
                     break
                 except TimeoutError:
-                    changes = await asyncio.to_thread(shared.poll_out_of_command)
-                    for ch in changes:
-                        sse.publish("shared_change", ch)
+                    try:
+                        changes = await asyncio.to_thread(shared.poll_out_of_command)
+                        for ch in changes:
+                            sse.publish("shared_change", ch)
+                    except asyncio.CancelledError:
+                        raise
+                    except Exception:
+                        logger.exception("Shared folder poller tick failed; continuing.")
 
         async def _heartbeat_watcher() -> None:
             interval = min(5.0, max(1.0, cfg.heartbeat_timeout_s / 5.0))
@@ -349,7 +399,12 @@ def build_runtime_app(
                     await asyncio.wait_for(stop_event.wait(), timeout=interval)
                     break
                 except TimeoutError:
-                    await asyncio.to_thread(engine.check_heartbeats, time.monotonic(), time.time())
+                    try:
+                        await asyncio.to_thread(engine.check_heartbeats, time.monotonic(), time.time())
+                    except asyncio.CancelledError:
+                        raise
+                    except Exception:
+                        logger.exception("Heartbeat watcher tick failed; continuing.")
 
         poller_task = asyncio.create_task(_shared_poller())
         hb_task = asyncio.create_task(_heartbeat_watcher())
@@ -359,7 +414,7 @@ def build_runtime_app(
             stop_event.set()
             for task in (poller_task, hb_task):
                 task.cancel()
-                with contextlib.suppress(asyncio.CancelledError):
+                with contextlib.suppress(asyncio.CancelledError, Exception):
                     await task
             if http_client is not None:
                 await http_client.aclose()
@@ -394,10 +449,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         session_secret = secrets.token_urlsafe(32)
 
     server_ref: list[uvicorn.Server] = []
+    engine_ref: list[SessionEngine] = []
 
     def _trigger_shutdown() -> None:
         def _delayed() -> None:
+            # Flush the HTTP response, then wait briefly until live agents observe stop=True on poll.
             time.sleep(0.2)
+            deadline = time.monotonic() + 3.0
+            while time.monotonic() < deadline:
+                if not engine_ref or engine_ref[0].all_live_agents_observed_stop():
+                    break
+                time.sleep(0.1)
             if server_ref:
                 server_ref[0].should_exit = True
 
@@ -405,7 +467,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     key_socket = Path(args.key_socket) if args.key_socket else None
     static_dir = Path(args.static_dir) if args.static_dir else None
-    _write_container_session_secret(session_secret, key_socket)
+    _write_container_session_secret(session_secret)
 
     app = build_runtime_app(
         session_dir=Path(args.session_dir),
@@ -416,8 +478,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         static_dir=static_dir,
         on_stop=_trigger_shutdown,
     )
+    engine_ref.append(app.state.engine)
+    _install_log_scrubber(app.state.auth.scrubber)
 
-    uv_config = uvicorn.Config(app, host=args.host, port=args.port, log_level="info")
+    uv_config = uvicorn.Config(
+        app,
+        host=args.host,
+        port=args.port,
+        log_level="info",
+        access_log=False,
+    )
     server = uvicorn.Server(uv_config)
     server_ref.append(server)
     server.run()

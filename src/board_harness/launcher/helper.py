@@ -29,6 +29,7 @@ from board_harness.launcher.key_sender import DEFAULT_VAULT_SOCKET, build_key_ha
 INTERNAL_SERVER_PORT = 8080
 SERVER_NETWORK_ALIAS = "board-server"
 MANIFEST_FILENAME = ".launcher.json"
+SERVER_CONFIG_FILENAME = ".harness-config.toml"
 
 _PROVIDER_KEY_FALLBACK: dict[str, str] = {
     "anthropic": "ANTHROPIC_API_KEY",
@@ -188,6 +189,21 @@ def _load_session_record(session_dir: Path | str) -> _SessionRecord:
     raise ValueError(f"Not a board-harness session directory (no state.db or {MANIFEST_FILENAME}): {session_dir}")
 
 
+def _serialize_server_config_toml(cfg: HarnessConfig) -> bytes:
+    """Serialize resolved server-side HarnessConfig fields to TOML inside the session mount."""
+    ignored_list = ", ".join(json.dumps(str(d)) for d in cfg.ignored_dirs)
+    lines = [
+        f"spend_alert_step_usd = {cfg.spend_alert_step_usd}",
+        f"max_shared_file_bytes = {cfg.max_shared_file_bytes}",
+        f"ignored_dirs = [{ignored_list}]",
+        f"sse_stdout_ring_bytes = {cfg.sse_stdout_ring_bytes}",
+        f"heartbeat_timeout_s = {cfg.heartbeat_timeout_s}",
+        f"sleep_jump_grace_s = {cfg.sleep_jump_grace_s}",
+        f"shared_poll_interval_s = {cfg.shared_poll_interval_s}",
+    ]
+    return ("\n".join(lines) + "\n").encode("utf-8")
+
+
 def _build_server_run_command(
     *,
     session_id: str,
@@ -223,6 +239,8 @@ def _build_server_run_command(
         f"{session_dir_str}:/session",
         "-e",
         "BOARD_SESSION_DIR=/session",
+        "-e",
+        f"BOARD_HARNESS_CONFIG=/session/{SERVER_CONFIG_FILENAME}",
         "-e",
         f"BOARD_SESSION_ID={session_id}",
         "-e",
@@ -350,6 +368,12 @@ def plan_start(
         _write_bytes_command(
             f"{session_dir_str}/{MANIFEST_FILENAME}",
             (json.dumps(manifest, indent=2) + "\n").encode("utf-8"),
+        )
+    )
+    commands.append(
+        _write_bytes_command(
+            f"{session_dir_str}/{SERVER_CONFIG_FILENAME}",
+            _serialize_server_config_toml(cfg),
         )
     )
 
@@ -496,6 +520,7 @@ def plan_resume(
     env: Mapping[str, str],
     live_server_containers: Sequence[str] = (),
     config: HarnessConfig | None = None,
+    host_session_dir: Path | str | None = None,
 ) -> LauncherPlan:
     """Plan resuming a stopped session without recreating existing agent containers."""
     cfg = config or HarnessConfig()
@@ -509,10 +534,20 @@ def plan_resume(
     _check_required_keys(required_key_envs, env)
 
     sid = record.session_id
-    session_dir_str = _normalize_session_dir_str(session_dir)
+    session_dir_str = _normalize_session_dir_str(
+        host_session_dir if host_session_dir is not None else session_dir
+    )
     server_ctr = server_container_name(sid)
 
     commands: list[str] = []
+
+    # 0. Persist resolved server-side config inside the session folder before booting the server.
+    commands.append(
+        _write_bytes_command(
+            f"{session_dir_str}/{SERVER_CONFIG_FILENAME}",
+            _serialize_server_config_toml(cfg),
+        )
+    )
 
     # 1. Start a fresh detached server container (--rm) and attach it to existing per-agent networks.
     commands.append(
@@ -621,7 +656,7 @@ def plan_restart(
     server_ctr = server_container_name(sid)
     commands = [
         shlex.join(["docker", "start", agent_ctr]),
-        f"{shlex.join(['docker', 'exec', server_ctr, 'board-harness-cli', 'restart', agent_name])} 2>/dev/null || true",
+        shlex.join(["docker", "exec", server_ctr, "board-harness-cli", "restart", "--container-started", agent_name]),
     ]
 
     return LauncherPlan(
@@ -667,12 +702,15 @@ def plan_delete(
     session_dir: Path | str,
     remove_folder: bool = False,
     config: HarnessConfig | None = None,
+    host_session_dir: Path | str | None = None,
 ) -> LauncherPlan:
     """Plan deleting containers, networks, and optionally the session folder without starting the server."""
     _ = config
     record = _load_session_record(session_dir)
     sid = record.session_id
-    session_dir_str = _normalize_session_dir_str(session_dir)
+    session_dir_str = _normalize_session_dir_str(
+        host_session_dir if host_session_dir is not None else session_dir
+    )
 
     commands: list[str] = []
 
@@ -746,17 +784,6 @@ def _build_arg_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _retarget_session_dir(plan: LauncherPlan, container_dir: str, host_dir: str) -> LauncherPlan:
-    """When the helper runs in a container mounting the session at `/work`, rewrite paths back to the host path."""
-    if container_dir == host_dir:
-        return plan
-    # Replace quoted and unquoted occurrences cleanly by re-planning or exact prefix substitution.
-    rewritten: list[str] = []
-    for cmd in plan.commands:
-        rewritten.append(cmd.replace(shlex.quote(container_dir), shlex.quote(host_dir)).replace(container_dir, host_dir))
-    return plan.model_copy(update={"session_dir": host_dir, "commands": rewritten})
-
-
 def _presence_env(present_key_envs: Sequence[str]) -> dict[str, str]:
     """Build a presence-only env map (never real secrets) from `--present-key-env` flags or `os.environ`."""
     if present_key_envs:
@@ -790,13 +817,8 @@ def main(argv: list[str] | None = None) -> int:
                 env=_presence_env(args.present_key_envs),
                 live_server_containers=args.live_servers,
                 config=cfg,
+                host_session_dir=args.host_session_dir,
             )
-            if args.host_session_dir:
-                plan = _retarget_session_dir(
-                    plan,
-                    _normalize_session_dir_str(args.session_dir),
-                    _normalize_session_dir_str(args.host_session_dir),
-                )
         elif args.action == "stop":
             plan = plan_stop(session_dir=args.session_dir, config=cfg)
         elif args.action == "restart":
@@ -808,13 +830,8 @@ def main(argv: list[str] | None = None) -> int:
                 session_dir=args.session_dir,
                 remove_folder=bool(args.remove_folder),
                 config=cfg,
+                host_session_dir=args.host_session_dir,
             )
-            if args.host_session_dir:
-                plan = _retarget_session_dir(
-                    plan,
-                    _normalize_session_dir_str(args.session_dir),
-                    _normalize_session_dir_str(args.host_session_dir),
-                )
         else:
             raise ValueError(f"Unsupported action: {args.action!r}")
     except (ValueError, FileNotFoundError) as exc:

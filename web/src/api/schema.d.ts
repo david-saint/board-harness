@@ -1597,7 +1597,9 @@ export interface operations {
     };
     restart_agent_api_agents__name__restart_post: {
         parameters: {
-            query?: never;
+            query?: {
+                container_started?: boolean;
+            };
             header?: never;
             path: {
                 name: string;
