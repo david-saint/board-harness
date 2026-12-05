@@ -1,0 +1,65 @@
+# syntax=docker/dockerfile:1.7
+# Multi-stage server image:
+#   Stage 1 (openapi-gen): Exports OpenAPI schema from the Python FastAPI app so client/server stay in sync.
+#   Stage 2 (web-builder): Node 22 + pnpm generates TypeScript API types and builds `web/dist`.
+#   Stage 3 (runtime):     Python 3.12 slim with pinned freehand-ai==0.1.2, board_harness, and built `web/dist`.
+
+FROM python:3.12-slim AS openapi-gen
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
+WORKDIR /app
+
+COPY pyproject.toml ./
+COPY contracts/ ./contracts/
+COPY src/ ./src/
+
+RUN pip install --no-cache-dir --upgrade pip \
+    && pip install --no-cache-dir "freehand-ai==0.1.2" "anthropic>=1.13,<2" -e .
+
+RUN board-harness-server --export-openapi /app/contracts/openapi.json
+
+
+FROM node:22-slim AS web-builder
+
+RUN corepack enable && corepack prepare pnpm@10 --activate
+
+WORKDIR /app/web
+
+COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml ./
+RUN pnpm install --frozen-lockfile
+
+COPY web/ ./
+COPY --from=openapi-gen /app/contracts/openapi.json /app/contracts/openapi.json
+
+RUN pnpm run gen:api && pnpm run build
+
+
+FROM python:3.12-slim AS runtime
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    BOARD_STATIC_DIR=/app/web/dist \
+    BOARD_SESSION_DIR=/session
+
+WORKDIR /app
+
+COPY pyproject.toml ./
+COPY contracts/ ./contracts/
+COPY src/ ./src/
+
+RUN pip install --no-cache-dir --upgrade pip \
+    && pip install --no-cache-dir "freehand-ai==0.1.2" "anthropic>=1.13,<2" -e . \
+    && python -c "import importlib.metadata as m; assert m.version('freehand-ai') == '0.1.2'" \
+    && command -v board-harness-server \
+    && command -v board-harness-cli \
+    && command -v board-harness-helper
+
+COPY --from=web-builder /app/web/dist /app/web/dist
+
+RUN mkdir -p /run/board-harness /session && chmod 0700 /run/board-harness
+
+EXPOSE 8080
+
+ENTRYPOINT ["board-harness-server", "--key-socket", "/run/board-harness/keys.sock", "--static-dir", "/app/web/dist"]

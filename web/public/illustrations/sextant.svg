@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 32 400 268" width="400" height="268" role="img" aria-label="sextant, drawn as a brass sextant with its arc, mirrors and telescope standing on the ground">
+<title>sextant, drawn as a brass sextant with its arc, mirrors and telescope standing on the ground</title>
+<defs><radialGradient id="spotg" cx="0.5" cy="0.5" r="0.7071"><stop offset="0" stop-color="#ff0000"/><stop offset="0.25" stop-color="#ef0000"/><stop offset="0.5" stop-color="#bf0000"/><stop offset="0.75" stop-color="#700000"/><stop offset="1" stop-color="#000000"/></radialGradient><pattern id="scrKM" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="url(#spotg)"/></pattern><pattern id="scrAM" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(15)"><rect width="6" height="6" fill="url(#spotg)"/></pattern><filter id="htD" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.5 -0.5 0.5 0 0"/><feComponentTransfer result="m"><feFuncA type="linear" slope="14" intercept="-7.3"/></feComponentTransfer><feFlood flood-color="#3b342c"/><feComposite operator="in" in2="m"/></filter><filter id="htA" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.5 0.5 0 0 0"/><feComponentTransfer result="m"><feFuncA type="linear" slope="14" intercept="-7.3"/></feComponentTransfer><feFlood flood-color="#e0952a"/><feComposite operator="in" in2="m"/></filter><filter id="kblack" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0"/></filter><radialGradient id="shadowg"><stop offset="0" stop-color="#005766"/><stop offset="1" stop-color="#00000f"/></radialGradient>
+<linearGradient id="sextant-brass" gradientUnits="userSpaceOnUse" x1="110" y1="80" x2="300" y2="250"><stop offset="0" stop-color="#0058ff"/><stop offset="0.5" stop-color="#0024ff"/><stop offset="1" stop-color="#000cff"/></linearGradient>
+<linearGradient id="sextant-limb" gradientUnits="userSpaceOnUse" x1="100" y1="0" x2="310" y2="0"><stop offset="0" stop-color="#0040ff"/><stop offset="0.4" stop-color="#0020ff"/><stop offset="1" stop-color="#0004ff"/></linearGradient>
+<linearGradient id="sextant-scale" gradientUnits="userSpaceOnUse" x1="100" y1="0" x2="310" y2="0"><stop offset="0" stop-color="#ffffff"/><stop offset="0.5" stop-color="#00e8ff"/><stop offset="1" stop-color="#00a8ff"/></linearGradient>
+<linearGradient id="sextant-tube" gradientUnits="userSpaceOnUse" x1="0" y1="139" x2="0" y2="163"><stop offset="0" stop-color="#0070ff"/><stop offset="0.18" stop-color="#ffffff"/><stop offset="0.32" stop-color="#0090ff"/><stop offset="0.75" stop-color="#0018ff"/><stop offset="1" stop-color="#0000ff"/></linearGradient>
+<linearGradient id="sextant-eye" gradientUnits="userSpaceOnUse" x1="0" y1="144" x2="0" y2="158"><stop offset="0" stop-color="#0080ff"/><stop offset="0.3" stop-color="#00e8ff"/><stop offset="1" stop-color="#0008ff"/></linearGradient>
+<linearGradient id="sextant-arm" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0070ff"/><stop offset="1" stop-color="#0070ff"/></linearGradient>
+<radialGradient id="sextant-sun" gradientUnits="userSpaceOnUse" cx="205.0" cy="116.0" r="90.0" fx="183.0" fy="96.0"><stop offset="0" stop-color="#00b200"/><stop offset="0.55" stop-color="#008f00"/><stop offset="0.88" stop-color="#006b00"/><stop offset="1" stop-color="#000000"/></radialGradient>
+<g id="sextant-ink"><rect x="30" y="268" width="340" height="2.6" rx="1.3" fill="#00529e"/><ellipse cx="208" cy="266" rx="122" ry="8" fill="url(#shadowg)"/>
+<path d="M139.1,239.3 L140.1,264 L148.1,264 L149.1,239.3 Z" fill="#0010ff"/>
+<ellipse cx="144.1" cy="265" rx="8" ry="3" fill="#0010ff"/>
+<path d="M260.9,239.3 L261.9,264 L269.9,264 L270.9,239.3 Z" fill="#0010ff"/>
+<ellipse cx="265.9" cy="265" rx="8" ry="3" fill="#0010ff"/>
+<path d="M149.9,163.7 153.2,165.6 156.6,167.5 160.1,169.1 163.7,170.7 167.2,172.1 170.9,173.4 174.6,174.6 178.3,175.6 182,176.5 185.8,177.3 189.6,177.9 193.4,178.4 197.3,178.7 201.1,178.9 205,179 208.9,178.9 212.7,178.7 216.6,178.4 220.4,177.9 224.2,177.3 228,176.5 231.7,175.6 235.4,174.6 239.1,173.4 242.8,172.1 246.3,170.7 249.9,169.1 253.4,167.5 256.8,165.6 260.1,163.7 252.9,151.7 250,153.4 247,155 244,156.4 240.9,157.8 237.8,159 234.7,160.1 231.5,161.2 228.2,162.1 225,162.8 221.7,163.5 218.4,164 215,164.5 211.7,164.8 208.4,164.9 205,165 201.6,164.9 198.3,164.8 195,164.5 191.6,164 188.3,163.5 185,162.8 181.8,162.1 178.5,161.2 175.3,160.1 172.2,159 169.1,157.8 166,156.4 163,155 160,153.4 157.1,151.7 Z" fill="url(#sextant-brass)"/>
+<path d="M156.1,153.4 159,155.1 162.1,156.7 165.2,158.2 168.3,159.6 171.5,160.9 174.7,162 178,163.1 181.3,164 184.6,164.8 188,165.5 191.3,166 194.7,166.4 198.2,166.8 201.6,166.9 205,167 208.4,166.9 211.8,166.8 215.3,166.4 218.7,166 222,165.5 225.4,164.8 228.7,164 232,163.1 235.3,162 238.5,160.9 241.7,159.6 244.8,158.2 247.9,156.7 251,155.1 253.9,153.4" fill="none" stroke="#0000ff" stroke-width="3.5"/>
+<path d="M155.5,165.2 158.5,166.7 161.6,168.2 164.8,169.5 168,170.8 171.2,172 174.5,173 177.8,173.9 181.1,174.8 184.5,175.5 187.9,176.1 191.3,176.6 194.7,177 198.1,177.3 201.6,177.4 205,177.5 208.4,177.4 211.9,177.3 215.3,177 218.7,176.6 222.1,176.1 225.5,175.5 228.9,174.8 232.2,173.9 235.5,173 238.8,172 242,170.8 245.2,169.5 248.4,168.2 251.5,166.7 254.5,165.2" fill="none" stroke="#ffffff" stroke-width="3"/>
+<circle cx="205" cy="204" r="20" fill="none" stroke="#0028ff" stroke-width="12"/>
+<path d="M184,208 A21,21 0 0 1 209,183" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round"/>
+<path d="M221,218 A16,16 0 0 1 191,221" fill="none" stroke="#0000ff" stroke-width="3.5"/>
+<path d="M205,179 L205,177" stroke="#0020ff" stroke-width="10"/>
+<path d="M205,229 L205,230" stroke="#0020ff" stroke-width="10"/>
+<path d="M196.5,71.6 116.2,205.3 129,213 209.4,79.3 Z" fill="url(#sextant-brass)"/>
+<path d="M209.4,79.3 129,213 126,211.2 206.4,77.5 Z" fill="#0000ff"/>
+<path d="M197.9,72.4 L117.5,206.1" stroke="#ffffff" stroke-width="3" stroke-linecap="round"/>
+<path d="M200.6,79.3 281,213 293.8,205.3 213.5,71.6 Z" fill="url(#sextant-brass)"/>
+<path d="M213.5,71.6 293.8,205.3 290.8,207.1 210.5,73.4 Z" fill="#0000ff"/>
+<path d="M202,78.5 L282.3,212.2" stroke="#ffffff" stroke-width="3" stroke-linecap="round"/>
+<path d="M105.1,228.9 109.6,231.6 114.1,234.3 118.8,236.8 123.5,239.2 128.2,241.4 133.1,243.5 138,245.5 142.9,247.3 147.9,249 153,250.6 158,252 163.2,253.2 168.3,254.3 173.5,255.3 178.7,256.1 183.9,256.8 189.2,257.3 194.5,257.7 199.7,257.9 205,258 210.3,257.9 215.5,257.7 220.8,257.3 226.1,256.8 231.3,256.1 236.5,255.3 241.7,254.3 246.8,253.2 252,252 257,250.6 262.1,249 267.1,247.3 272,245.5 276.9,243.5 281.8,241.4 286.5,239.2 291.2,236.8 295.9,234.3 300.4,231.6 304.9,228.9 289.9,205.3 286.1,207.6 282.2,209.9 278.3,212 274.3,214 270.2,215.9 266.1,217.7 261.9,219.4 257.7,220.9 253.5,222.4 249.2,223.7 244.9,224.9 240.5,226 236.2,226.9 231.8,227.7 227.3,228.4 222.9,229 218.4,229.4 214,229.7 209.5,229.9 205,230 200.5,229.9 196,229.7 191.6,229.4 187.1,229 182.7,228.4 178.2,227.7 173.8,226.9 169.5,226 165.1,224.9 160.8,223.7 156.5,222.4 152.3,220.9 148.1,219.4 143.9,217.7 139.8,215.9 135.7,214 131.7,212 127.8,209.9 123.9,207.6 120.1,205.3 Z" fill="url(#sextant-limb)"/>
+<path d="M114.5,228.8 118.6,231.1 122.8,233.3 127.1,235.4 131.4,237.4 135.7,239.2 140.1,241 144.6,242.6 149.1,244.1 153.6,245.5 158.2,246.8 162.7,248 167.4,249 172,250 176.7,250.8 181.4,251.5 186.1,252 190.8,252.4 195.5,252.8 200.3,252.9 205,253 209.7,252.9 214.5,252.8 219.2,252.4 223.9,252 228.6,251.5 233.3,250.8 238,250 242.6,249 247.3,248 251.8,246.8 256.4,245.5 260.9,244.1 265.4,242.6 269.9,241 274.3,239.2 278.6,237.4 282.9,235.4 287.2,233.3 291.4,231.1 295.5,228.8 289,217.5 285.2,219.6 281.3,221.7 277.3,223.6 273.3,225.5 269.3,227.2 265.2,228.8 261.1,230.4 256.9,231.8 252.7,233.1 248.5,234.3 244.2,235.4 239.9,236.3 235.6,237.2 231.3,237.9 226.9,238.6 222.6,239.1 218.2,239.5 213.8,239.8 209.4,239.9 205,240 200.6,239.9 196.2,239.8 191.8,239.5 187.4,239.1 183.1,238.6 178.7,237.9 174.4,237.2 170.1,236.3 165.8,235.4 161.5,234.3 157.3,233.1 153.1,231.8 148.9,230.4 144.8,228.8 140.7,227.2 136.7,225.5 132.7,223.6 128.7,221.7 124.8,219.6 121,217.5 Z" fill="url(#sextant-scale)"/>
+<path d="M126.1,220.3 L122.8,226.5" stroke="#0010ff" stroke-width="3"/>
+<path d="M131.4,223 L128.3,229.3" stroke="#0010ff" stroke-width="3"/>
+<path d="M136.7,225.5 L133.8,231.9" stroke="#0010ff" stroke-width="3"/>
+<path d="M142.1,227.8 L139.4,234.3" stroke="#0010ff" stroke-width="3"/>
+<path d="M147.5,229.9 L143.4,241.1" stroke="#0010ff" stroke-width="3.6"/>
+<path d="M153.1,231.8 L150.9,238.4" stroke="#0010ff" stroke-width="3"/>
+<path d="M158.7,233.5 L156.8,240.2" stroke="#0010ff" stroke-width="3"/>
+<path d="M164.4,235 L162.7,241.8" stroke="#0010ff" stroke-width="3"/>
+<path d="M170.1,236.3 L168.6,243.2" stroke="#0010ff" stroke-width="3"/>
+<path d="M175.8,237.4 L173.7,249.3" stroke="#0010ff" stroke-width="3.6"/>
+<path d="M181.6,238.4 L180.6,245.3" stroke="#0010ff" stroke-width="3"/>
+<path d="M187.4,239.1 L186.7,246" stroke="#0010ff" stroke-width="3"/>
+<path d="M193.3,239.6 L192.8,246.6" stroke="#0010ff" stroke-width="3"/>
+<path d="M199.1,239.9 L198.9,246.9" stroke="#0010ff" stroke-width="3"/>
+<path d="M205,240 L205,252" stroke="#0010ff" stroke-width="3.6"/>
+<path d="M210.9,239.9 L211.1,246.9" stroke="#0010ff" stroke-width="3"/>
+<path d="M216.7,239.6 L217.2,246.6" stroke="#0010ff" stroke-width="3"/>
+<path d="M222.6,239.1 L223.3,246" stroke="#0010ff" stroke-width="3"/>
+<path d="M228.4,238.4 L229.4,245.3" stroke="#0010ff" stroke-width="3"/>
+<path d="M234.2,237.4 L236.3,249.3" stroke="#0010ff" stroke-width="3.6"/>
+<path d="M239.9,236.3 L241.4,243.2" stroke="#0010ff" stroke-width="3"/>
+<path d="M245.6,235 L247.3,241.8" stroke="#0010ff" stroke-width="3"/>
+<path d="M251.3,233.5 L253.2,240.2" stroke="#0010ff" stroke-width="3"/>
+<path d="M256.9,231.8 L259.1,238.4" stroke="#0010ff" stroke-width="3"/>
+<path d="M262.5,229.9 L266.6,241.1" stroke="#0010ff" stroke-width="3.6"/>
+<path d="M267.9,227.8 L270.6,234.3" stroke="#0010ff" stroke-width="3"/>
+<path d="M273.3,225.5 L276.2,231.9" stroke="#0010ff" stroke-width="3"/>
+<path d="M278.6,223 L281.7,229.3" stroke="#0010ff" stroke-width="3"/>
+<path d="M283.9,220.3 L287.2,226.5" stroke="#0010ff" stroke-width="3"/>
+<path d="M122.6,209.1 127.6,212 132.7,214.7 137.9,217.2 143.2,219.6 148.5,221.7 154,223.6 159.5,225.4 165,226.9 170.6,228.3 176.3,229.4 182,230.3 187.7,231.1 193.5,231.6 199.2,231.9 205,232 210.8,231.9 216.5,231.6 222.3,231.1 228,230.3 233.7,229.4 239.4,228.3 245,226.9 250.5,225.4 256,223.6 261.5,221.7 266.8,219.6 272.1,217.2 277.3,214.7 282.4,212 287.4,209.1" fill="none" stroke="#ffffff" stroke-width="3"/>
+<path d="M110,230.1 113.4,232.2 117,234.1 120.5,236 124.1,237.8 127.8,239.6 131.4,241.2 135.1,242.8 138.9,244.2 142.7,245.6 146.5,247 150.3,248.2 154.1,249.4 158,250.4 161.9,251.4 165.9,252.3 169.8,253.1 173.8,253.8 177.7,254.5 181.7,255 185.7,255.5" fill="none" stroke="#0090ff" stroke-width="3" stroke-linecap="round"/>
+<circle cx="126.7" cy="202.3" r="4.2" fill="#0000ff"/><circle cx="125.4" cy="201" r="1.7" fill="#ffffff"/>
+<circle cx="153.5" cy="157.7" r="4.2" fill="#0000ff"/><circle cx="152.2" cy="156.4" r="1.7" fill="#ffffff"/>
+<circle cx="283.3" cy="202.3" r="4.2" fill="#0000ff"/><circle cx="282" cy="201" r="1.7" fill="#ffffff"/>
+<circle cx="256.5" cy="157.7" r="4.2" fill="#0000ff"/><circle cx="255.2" cy="156.4" r="1.7" fill="#ffffff"/>
+<circle cx="205" cy="172" r="4.2" fill="#0000ff"/><circle cx="203.7" cy="170.7" r="1.7" fill="#ffffff"/>
+<path d="M198.6,73.1 231.6,260.2 244.4,258 211.4,70.9 Z" fill="#0070ff"/>
+<path d="M211.4,70.9 244.4,258 240.9,258.6 208,71.5 Z" fill="#0000ff"/>
+<path d="M200.2,72.9 L233.2,260" stroke="#ffffff" stroke-width="3" stroke-linecap="round"/>
+<path d="M218.3,262.5 223.3,262.1 228.3,261.6 233.2,260.9 238.2,260.1 243.1,259.2 248,258.1 252.8,256.9 257.6,255.6 246.9,218.1 243.1,219.2 239.2,220.1 235.3,220.9 231.4,221.7 227.5,222.3 223.5,222.9 219.6,223.3 215.6,223.6 Z" fill="#0028ff"/>
+<path d="M223.9,252 228.1,251.5 232.3,250.9 236.4,250.3 240.6,249.5 244.7,248.6 248.8,247.6 246.4,237.9 242.5,238.8 238.6,239.7 234.7,240.4 230.8,241 226.8,241.6 222.9,242.1 Z" fill="#00e0ff"/>
+<path d="M221.6,261.3 226,260.8 230.3,260.3 234.7,259.7 239.1,258.9 243.4,258.1 247.7,257.1" fill="none" stroke="#ffffff" stroke-width="3"/>
+<circle cx="232.3" cy="226.6" r="4.2" fill="#0000ff"/><circle cx="231" cy="225.3" r="1.7" fill="#ffffff"/>
+<rect x="151.8" y="114.9" width="34" height="38" rx="3" fill="#0008ff"/>
+<rect x="156.8" y="119.9" width="12" height="28" fill="#ffffff"/>
+<rect x="168.8" y="119.9" width="12" height="28" fill="#0068ff"/>
+<path d="M170.8,142.9 L178.8,125.9" stroke="#ffffff" stroke-width="3" stroke-linecap="round"/>
+<rect x="188" y="55" width="34" height="40" rx="3" fill="#0008ff"/>
+<rect x="193" y="60" width="24" height="30" fill="#0070ff"/>
+<path d="M193,78 L209,60 L217,60 L201,78 Z" fill="#ffffff"/>
+<circle cx="205" cy="101" r="7" fill="#0000ff"/><circle cx="203" cy="99" r="2.6" fill="#00c8ff"/>
+<path d="M262,158 L264,184 L278,184 L278,158 Z" fill="#0010ff"/><path d="M265,160 L265,180" stroke="#00b0ff" stroke-width="3"/>
+<rect x="176" y="138" width="122" height="24" rx="3" fill="url(#sextant-tube)"/>
+<rect x="170" y="135" width="12" height="30" rx="3" fill="#0010ff"/><path d="M173,140 L173,154" stroke="#00b8ff" stroke-width="3" stroke-linecap="round"/>
+<rect x="216" y="137" width="7" height="26" rx="1.5" fill="#0010ff"/>
+<rect x="256" y="137" width="7" height="26" rx="1.5" fill="#0010ff"/>
+<rect x="296" y="142" width="24" height="16" fill="url(#sextant-eye)"/>
+<rect x="318" y="139" width="11" height="22" rx="3" fill="#0008ff"/></g>
+<g id="sextant-glow"><circle cx="205" cy="116" r="90" fill="url(#sextant-sun)"/><use href="#sextant-ink" filter="url(#kblack)"/></g>
+</defs>
+<g class="glow" style="filter:url(#htA)"><rect x="0" y="32" width="400" height="268" fill="url(#scrAM)"/><use href="#sextant-glow" style="mix-blend-mode:screen"/></g>
+<g class="ink" style="filter:url(#htD)"><rect x="0" y="32" width="400" height="268" fill="url(#scrKM)"/><use href="#sextant-ink" style="mix-blend-mode:screen"/></g>
+</svg>

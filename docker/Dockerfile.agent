@@ -1,0 +1,50 @@
+# syntax=docker/dockerfile:1.7
+# General-purpose container image for each Freehand agent.
+# Includes Python 3.12, Node.js 22, git, build-essential, curl, jq,
+# pinned freehand-ai==0.1.2, anthropic>=1.13,<2, and `board` / `board-harness-supervisor`.
+
+FROM node:22-slim AS node-runtime
+
+FROM python:3.12-slim
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    FREEHAND_SESSION=/freehand \
+    BOARD_SHARED_DIR=/shared
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        bash \
+        build-essential \
+        ca-certificates \
+        curl \
+        git \
+        jq \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install Node.js 22 + npm/npx from official node:22-slim stage.
+COPY --from=node-runtime /usr/local/bin/node /usr/local/bin/node
+COPY --from=node-runtime /usr/local/lib/node_modules /usr/local/lib/node_modules
+RUN ln -sf /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
+    && ln -sf /usr/local/lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
+    && node --version
+
+WORKDIR /app
+
+COPY pyproject.toml ./
+COPY contracts/ ./contracts/
+COPY src/ ./src/
+
+# Install pinned Freehand, Anthropic SDK, and board_harness (editable so /app/contracts resolves cleanly).
+RUN pip install --no-cache-dir --upgrade pip \
+    && pip install --no-cache-dir "freehand-ai==0.1.2" "anthropic>=1.13,<2" -e . \
+    && python -c "import importlib.metadata as m; assert m.version('freehand-ai') == '0.1.2'" \
+    && command -v board \
+    && command -v board-harness-supervisor \
+    && command -v board-harness-wrapper
+
+RUN mkdir -p /shared /freehand
+
+WORKDIR /shared
+
+ENTRYPOINT ["board-harness-supervisor"]

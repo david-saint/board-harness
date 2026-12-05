@@ -1,0 +1,155 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 32 400 268" width="400" height="268" role="img" aria-label="basalt, drawn as a group of hexagonal basalt columns of different heights">
+<title>basalt, drawn as a group of hexagonal basalt columns of different heights</title>
+<defs><radialGradient id="spotg" cx="0.5" cy="0.5" r="0.7071"><stop offset="0" stop-color="#ff0000"/><stop offset="0.25" stop-color="#ef0000"/><stop offset="0.5" stop-color="#bf0000"/><stop offset="0.75" stop-color="#700000"/><stop offset="1" stop-color="#000000"/></radialGradient><pattern id="scrKM" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="url(#spotg)"/></pattern><pattern id="scrAM" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(15)"><rect width="6" height="6" fill="url(#spotg)"/></pattern><filter id="htD" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.5 -0.5 0.5 0 0"/><feComponentTransfer result="m"><feFuncA type="linear" slope="14" intercept="-7.3"/></feComponentTransfer><feFlood flood-color="#3b342c"/><feComposite operator="in" in2="m"/></filter><filter id="htA" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.5 0.5 0 0 0"/><feComponentTransfer result="m"><feFuncA type="linear" slope="14" intercept="-7.3"/></feComponentTransfer><feFlood flood-color="#e0952a"/><feComposite operator="in" in2="m"/></filter><filter id="kblack" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0"/></filter><radialGradient id="shadowg"><stop offset="0" stop-color="#005766"/><stop offset="1" stop-color="#00000f"/></radialGradient>
+<linearGradient id="basalt-g0l" gradientUnits="userSpaceOnUse" x1="0" y1="84.6" x2="0" y2="230.6"><stop offset="0" stop-color="#009eff"/><stop offset="0.6" stop-color="#0080ff"/><stop offset="1" stop-color="#0052ff"/></linearGradient>
+<linearGradient id="basalt-g0r" gradientUnits="userSpaceOnUse" x1="0" y1="84.6" x2="0" y2="230.6"><stop offset="0" stop-color="#0033ff"/><stop offset="0.5" stop-color="#000aff"/><stop offset="1" stop-color="#0000ff"/></linearGradient>
+<linearGradient id="basalt-g0t" gradientUnits="userSpaceOnUse" x1="276.9" y1="97" x2="317.8" y2="72.6"><stop offset="0" stop-color="#ffffff"/><stop offset="0.4" stop-color="#ffffff"/><stop offset="1" stop-color="#008aff"/></linearGradient>
+<linearGradient id="basalt-g1l" gradientUnits="userSpaceOnUse" x1="0" y1="118.6" x2="0" y2="230.6"><stop offset="0" stop-color="#009eff"/><stop offset="0.6" stop-color="#0080ff"/><stop offset="1" stop-color="#0052ff"/></linearGradient>
+<linearGradient id="basalt-g1r" gradientUnits="userSpaceOnUse" x1="0" y1="118.6" x2="0" y2="230.6"><stop offset="0" stop-color="#0033ff"/><stop offset="0.5" stop-color="#000aff"/><stop offset="1" stop-color="#0000ff"/></linearGradient>
+<linearGradient id="basalt-g1t" gradientUnits="userSpaceOnUse" x1="151.5" y1="130.5" x2="192.3" y2="106.1"><stop offset="0" stop-color="#ffffff"/><stop offset="0.4" stop-color="#ffffff"/><stop offset="1" stop-color="#008aff"/></linearGradient>
+<linearGradient id="basalt-g2l" gradientUnits="userSpaceOnUse" x1="0" y1="52.6" x2="0" y2="230.6"><stop offset="0" stop-color="#009eff"/><stop offset="0.6" stop-color="#0080ff"/><stop offset="1" stop-color="#0052ff"/></linearGradient>
+<linearGradient id="basalt-g2r" gradientUnits="userSpaceOnUse" x1="0" y1="52.6" x2="0" y2="230.6"><stop offset="0" stop-color="#0033ff"/><stop offset="0.5" stop-color="#000aff"/><stop offset="1" stop-color="#0000ff"/></linearGradient>
+<linearGradient id="basalt-g2t" gradientUnits="userSpaceOnUse" x1="234.8" y1="64.5" x2="275.5" y2="40.5"><stop offset="0" stop-color="#ffffff"/><stop offset="0.4" stop-color="#ffffff"/><stop offset="1" stop-color="#008aff"/></linearGradient>
+<linearGradient id="basalt-g3l" gradientUnits="userSpaceOnUse" x1="0" y1="80.6" x2="0" y2="230.6"><stop offset="0" stop-color="#009eff"/><stop offset="0.6" stop-color="#0080ff"/><stop offset="1" stop-color="#0052ff"/></linearGradient>
+<linearGradient id="basalt-g3r" gradientUnits="userSpaceOnUse" x1="0" y1="80.6" x2="0" y2="230.6"><stop offset="0" stop-color="#0033ff"/><stop offset="0.5" stop-color="#000aff"/><stop offset="1" stop-color="#0000ff"/></linearGradient>
+<linearGradient id="basalt-g3t" gradientUnits="userSpaceOnUse" x1="192.8" y1="92.6" x2="233.3" y2="68.4"><stop offset="0" stop-color="#ffffff"/><stop offset="0.4" stop-color="#ffffff"/><stop offset="1" stop-color="#008aff"/></linearGradient>
+<linearGradient id="basalt-g4l" gradientUnits="userSpaceOnUse" x1="0" y1="187.3" x2="0" y2="249.3"><stop offset="0" stop-color="#009eff"/><stop offset="0.6" stop-color="#0080ff"/><stop offset="1" stop-color="#0052ff"/></linearGradient>
+<linearGradient id="basalt-g4r" gradientUnits="userSpaceOnUse" x1="0" y1="187.3" x2="0" y2="249.3"><stop offset="0" stop-color="#0033ff"/><stop offset="0.5" stop-color="#000aff"/><stop offset="1" stop-color="#0000ff"/></linearGradient>
+<linearGradient id="basalt-g4t" gradientUnits="userSpaceOnUse" x1="90.5" y1="199.5" x2="131" y2="174.8"><stop offset="0" stop-color="#ffffff"/><stop offset="0.4" stop-color="#ffffff"/><stop offset="1" stop-color="#008aff"/></linearGradient>
+<linearGradient id="basalt-g5l" gradientUnits="userSpaceOnUse" x1="0" y1="159.3" x2="0" y2="249.3"><stop offset="0" stop-color="#009eff"/><stop offset="0.6" stop-color="#0080ff"/><stop offset="1" stop-color="#0052ff"/></linearGradient>
+<linearGradient id="basalt-g5r" gradientUnits="userSpaceOnUse" x1="0" y1="159.3" x2="0" y2="249.3"><stop offset="0" stop-color="#0033ff"/><stop offset="0.5" stop-color="#000aff"/><stop offset="1" stop-color="#0000ff"/></linearGradient>
+<linearGradient id="basalt-g5t" gradientUnits="userSpaceOnUse" x1="298.5" y1="171.4" x2="339.1" y2="147.3"><stop offset="0" stop-color="#ffffff"/><stop offset="0.4" stop-color="#ffffff"/><stop offset="1" stop-color="#008aff"/></linearGradient>
+<linearGradient id="basalt-g6l" gradientUnits="userSpaceOnUse" x1="0" y1="153.3" x2="0" y2="249.3"><stop offset="0" stop-color="#009eff"/><stop offset="0.6" stop-color="#0080ff"/><stop offset="1" stop-color="#0052ff"/></linearGradient>
+<linearGradient id="basalt-g6r" gradientUnits="userSpaceOnUse" x1="0" y1="153.3" x2="0" y2="249.3"><stop offset="0" stop-color="#0033ff"/><stop offset="0.5" stop-color="#000aff"/><stop offset="1" stop-color="#0000ff"/></linearGradient>
+<linearGradient id="basalt-g6t" gradientUnits="userSpaceOnUse" x1="132.5" y1="165.4" x2="173.5" y2="141.2"><stop offset="0" stop-color="#ffffff"/><stop offset="0.4" stop-color="#ffffff"/><stop offset="1" stop-color="#008aff"/></linearGradient>
+<linearGradient id="basalt-g7l" gradientUnits="userSpaceOnUse" x1="0" y1="113.3" x2="0" y2="249.3"><stop offset="0" stop-color="#009eff"/><stop offset="0.6" stop-color="#0080ff"/><stop offset="1" stop-color="#0052ff"/></linearGradient>
+<linearGradient id="basalt-g7r" gradientUnits="userSpaceOnUse" x1="0" y1="113.3" x2="0" y2="249.3"><stop offset="0" stop-color="#0033ff"/><stop offset="0.5" stop-color="#000aff"/><stop offset="1" stop-color="#0000ff"/></linearGradient>
+<linearGradient id="basalt-g7t" gradientUnits="userSpaceOnUse" x1="255.3" y1="125.3" x2="296" y2="101.3"><stop offset="0" stop-color="#ffffff"/><stop offset="0.4" stop-color="#ffffff"/><stop offset="1" stop-color="#008aff"/></linearGradient>
+<linearGradient id="basalt-g8l" gradientUnits="userSpaceOnUse" x1="0" y1="121.3" x2="0" y2="249.3"><stop offset="0" stop-color="#009eff"/><stop offset="0.6" stop-color="#0080ff"/><stop offset="1" stop-color="#0052ff"/></linearGradient>
+<linearGradient id="basalt-g8r" gradientUnits="userSpaceOnUse" x1="0" y1="121.3" x2="0" y2="249.3"><stop offset="0" stop-color="#0033ff"/><stop offset="0.5" stop-color="#000aff"/><stop offset="1" stop-color="#0000ff"/></linearGradient>
+<linearGradient id="basalt-g8t" gradientUnits="userSpaceOnUse" x1="173.9" y1="133.6" x2="213.9" y2="108.8"><stop offset="0" stop-color="#ffffff"/><stop offset="0.4" stop-color="#ffffff"/><stop offset="1" stop-color="#008aff"/></linearGradient>
+<linearGradient id="basalt-g9l" gradientUnits="userSpaceOnUse" x1="0" y1="101.3" x2="0" y2="249.3"><stop offset="0" stop-color="#009eff"/><stop offset="0.6" stop-color="#0080ff"/><stop offset="1" stop-color="#0052ff"/></linearGradient>
+<linearGradient id="basalt-g9r" gradientUnits="userSpaceOnUse" x1="0" y1="101.3" x2="0" y2="249.3"><stop offset="0" stop-color="#0033ff"/><stop offset="0.5" stop-color="#000aff"/><stop offset="1" stop-color="#0000ff"/></linearGradient>
+<linearGradient id="basalt-g9t" gradientUnits="userSpaceOnUse" x1="214.2" y1="113.3" x2="255.1" y2="89.2"><stop offset="0" stop-color="#ffffff"/><stop offset="0.4" stop-color="#ffffff"/><stop offset="1" stop-color="#008aff"/></linearGradient>
+<linearGradient id="basalt-g10l" gradientUnits="userSpaceOnUse" x1="0" y1="238" x2="0" y2="268"><stop offset="0" stop-color="#009eff"/><stop offset="0.6" stop-color="#0080ff"/><stop offset="1" stop-color="#0052ff"/></linearGradient>
+<linearGradient id="basalt-g10r" gradientUnits="userSpaceOnUse" x1="0" y1="238" x2="0" y2="268"><stop offset="0" stop-color="#0033ff"/><stop offset="0.5" stop-color="#000aff"/><stop offset="1" stop-color="#0000ff"/></linearGradient>
+<linearGradient id="basalt-g10t" gradientUnits="userSpaceOnUse" x1="316.9" y1="250.2" x2="358" y2="225.5"><stop offset="0" stop-color="#ffffff"/><stop offset="0.4" stop-color="#ffffff"/><stop offset="1" stop-color="#008aff"/></linearGradient>
+<linearGradient id="basalt-g11l" gradientUnits="userSpaceOnUse" x1="0" y1="212" x2="0" y2="268"><stop offset="0" stop-color="#009eff"/><stop offset="0.6" stop-color="#0080ff"/><stop offset="1" stop-color="#0052ff"/></linearGradient>
+<linearGradient id="basalt-g11r" gradientUnits="userSpaceOnUse" x1="0" y1="212" x2="0" y2="268"><stop offset="0" stop-color="#0033ff"/><stop offset="0.5" stop-color="#000aff"/><stop offset="1" stop-color="#0000ff"/></linearGradient>
+<linearGradient id="basalt-g11t" gradientUnits="userSpaceOnUse" x1="111.5" y1="224.2" x2="152.3" y2="199.5"><stop offset="0" stop-color="#ffffff"/><stop offset="0.4" stop-color="#ffffff"/><stop offset="1" stop-color="#008aff"/></linearGradient>
+<linearGradient id="basalt-g12l" gradientUnits="userSpaceOnUse" x1="0" y1="198" x2="0" y2="268"><stop offset="0" stop-color="#009eff"/><stop offset="0.6" stop-color="#0080ff"/><stop offset="1" stop-color="#0052ff"/></linearGradient>
+<linearGradient id="basalt-g12r" gradientUnits="userSpaceOnUse" x1="0" y1="198" x2="0" y2="268"><stop offset="0" stop-color="#0033ff"/><stop offset="0.5" stop-color="#000aff"/><stop offset="1" stop-color="#0000ff"/></linearGradient>
+<linearGradient id="basalt-g12t" gradientUnits="userSpaceOnUse" x1="276.5" y1="210.1" x2="317.7" y2="185.8"><stop offset="0" stop-color="#ffffff"/><stop offset="0.4" stop-color="#ffffff"/><stop offset="1" stop-color="#008aff"/></linearGradient>
+<linearGradient id="basalt-g13l" gradientUnits="userSpaceOnUse" x1="0" y1="234" x2="0" y2="268"><stop offset="0" stop-color="#009eff"/><stop offset="0.6" stop-color="#0080ff"/><stop offset="1" stop-color="#0052ff"/></linearGradient>
+<linearGradient id="basalt-g13r" gradientUnits="userSpaceOnUse" x1="0" y1="234" x2="0" y2="268"><stop offset="0" stop-color="#0033ff"/><stop offset="0.5" stop-color="#000aff"/><stop offset="1" stop-color="#0000ff"/></linearGradient>
+<linearGradient id="basalt-g13t" gradientUnits="userSpaceOnUse" x1="152.5" y1="246.2" x2="193.6" y2="221.8"><stop offset="0" stop-color="#ffffff"/><stop offset="0.4" stop-color="#ffffff"/><stop offset="1" stop-color="#008aff"/></linearGradient>
+<linearGradient id="basalt-g14l" gradientUnits="userSpaceOnUse" x1="0" y1="216" x2="0" y2="268"><stop offset="0" stop-color="#009eff"/><stop offset="0.6" stop-color="#0080ff"/><stop offset="1" stop-color="#0052ff"/></linearGradient>
+<linearGradient id="basalt-g14r" gradientUnits="userSpaceOnUse" x1="0" y1="216" x2="0" y2="268"><stop offset="0" stop-color="#0033ff"/><stop offset="0.5" stop-color="#000aff"/><stop offset="1" stop-color="#0000ff"/></linearGradient>
+<linearGradient id="basalt-g14t" gradientUnits="userSpaceOnUse" x1="235" y1="228.3" x2="275.5" y2="203.9"><stop offset="0" stop-color="#ffffff"/><stop offset="0.4" stop-color="#ffffff"/><stop offset="1" stop-color="#008aff"/></linearGradient>
+<linearGradient id="basalt-g15l" gradientUnits="userSpaceOnUse" x1="0" y1="186" x2="0" y2="268"><stop offset="0" stop-color="#009eff"/><stop offset="0.6" stop-color="#0080ff"/><stop offset="1" stop-color="#0052ff"/></linearGradient>
+<linearGradient id="basalt-g15r" gradientUnits="userSpaceOnUse" x1="0" y1="186" x2="0" y2="268"><stop offset="0" stop-color="#0033ff"/><stop offset="0.5" stop-color="#000aff"/><stop offset="1" stop-color="#0000ff"/></linearGradient>
+<linearGradient id="basalt-g15t" gradientUnits="userSpaceOnUse" x1="194.5" y1="198.2" x2="235.2" y2="173.6"><stop offset="0" stop-color="#ffffff"/><stop offset="0.4" stop-color="#ffffff"/><stop offset="1" stop-color="#008aff"/></linearGradient>
+<radialGradient id="basalt-sun" gradientUnits="userSpaceOnUse" cx="207.0" cy="100.0" r="90.0" fx="185.0" fy="80.0"><stop offset="0" stop-color="#00b200"/><stop offset="0.55" stop-color="#008f00"/><stop offset="0.88" stop-color="#006b00"/><stop offset="1" stop-color="#000000"/></radialGradient>
+<g id="basalt-ink"><rect x="30" y="268" width="340" height="2.6" rx="1.3" fill="#00529e"/><ellipse cx="246" cy="267" rx="158" ry="11" fill="url(#shadowg)"/>
+<path d="M297.5,97 276.9,89.5 276.9,236.7 297.5,243Z" fill="url(#basalt-g0l)"/>
+<path d="M318.1,91.9 297.5,97 297.5,243 318.1,236.7Z" fill="url(#basalt-g0r)"/>
+<path d="M276.9,161.9 L297.5,168.2" stroke="#000dff" stroke-width="4" fill="none"/>
+<path d="M297.5,168.2 L318.1,163.8" stroke="#ffffff" stroke-width="3" fill="none"/>
+<path d="M276.9,207.4 L297.5,217.9" stroke="#000dff" stroke-width="4" fill="none"/>
+<path d="M297.5,217.9 L318.1,211" stroke="#ffffff" stroke-width="3" fill="none"/>
+<path d="M318.1,91.9 297.5,97 276.9,89.5 276.8,77.1 297.5,72.6 317.8,79.6Z" fill="url(#basalt-g0t)"/>
+<path d="M297.5,97 L318.1,91.9" stroke="#0000ff" stroke-width="3" fill="none"/>
+<path d="M171.7,130.5 151.5,124.4 151.5,236.6 171.7,242.5Z" fill="url(#basalt-g1l)"/>
+<path d="M192.1,124.9 171.7,130.5 171.7,242.5 192.1,236.7Z" fill="url(#basalt-g1r)"/>
+<path d="M151.5,162.1 L171.7,165.8" stroke="#000dff" stroke-width="4" fill="none"/>
+<path d="M171.7,165.8 L192.1,161.6" stroke="#ffffff" stroke-width="3" fill="none"/>
+<path d="M192.1,124.9 171.7,130.5 151.5,124.4 151.5,112.3 171.7,106.1 192.3,112.6Z" fill="url(#basalt-g1t)"/>
+<path d="M192.3,112.6 192.2,118.8 185.4,118.6Z" fill="#00a6ff"/>
+<path d="M171.7,130.5 L192.1,124.9" stroke="#0000ff" stroke-width="3" fill="none"/>
+<path d="M255.4,64.5 234.8,60.6 234.8,236.7 255.4,242.5Z" fill="url(#basalt-g2l)"/>
+<path d="M276.2,57 255.4,64.5 255.4,242.5 276.2,236.8Z" fill="url(#basalt-g2r)"/>
+<path d="M234.8,120.3 L255.4,126.7" stroke="#000dff" stroke-width="4" fill="none"/>
+<path d="M255.4,126.7 L276.2,117.6" stroke="#ffffff" stroke-width="3" fill="none"/>
+<path d="M234.8,208 L255.4,211" stroke="#000dff" stroke-width="4" fill="none"/>
+<path d="M255.4,211 L276.2,204" stroke="#ffffff" stroke-width="3" fill="none"/>
+<path d="M276.2,57 255.4,64.5 234.8,60.6 234.7,48.2 255.4,40.5 275.5,44.8Z" fill="url(#basalt-g2t)"/>
+<path d="M275.5,44.8 275.8,50.9 268.8,51.4Z" fill="#00a6ff"/>
+<path d="M255.4,64.5 L276.2,57" stroke="#0000ff" stroke-width="3" fill="none"/>
+<path d="M213.1,92.6 192.8,84.4 192.8,236.7 213.1,242.6Z" fill="url(#basalt-g3l)"/>
+<path d="M233.4,88.9 213.1,92.6 213.1,242.6 233.4,236.6Z" fill="url(#basalt-g3r)"/>
+<path d="M192.8,154.1 L213.1,161.5" stroke="#000dff" stroke-width="4" fill="none"/>
+<path d="M213.1,161.5 L233.4,158.3" stroke="#ffffff" stroke-width="3" fill="none"/>
+<path d="M192.8,200.2 L213.1,206.7" stroke="#000dff" stroke-width="4" fill="none"/>
+<path d="M213.1,206.7 L233.4,204.1" stroke="#ffffff" stroke-width="3" fill="none"/>
+<path d="M233.4,88.9 213.1,92.6 192.8,84.4 192.4,72 213.1,68.4 233.3,76.7Z" fill="url(#basalt-g3t)"/>
+<path d="M213.1,68.4 223.2,72.6 213.1,76.5Z" fill="#00a6ff"/>
+<path d="M213.1,92.6 L233.4,88.9" stroke="#0000ff" stroke-width="3" fill="none"/>
+<path d="M111,199.5 90.5,193.5 90.5,255.4 111,261.5Z" fill="url(#basalt-g4l)"/>
+<path d="M131.2,193.3 111,199.5 111,261.5 131.2,255.3Z" fill="url(#basalt-g4r)"/>
+<path d="M131.2,193.3 111,199.5 90.5,193.5 91,181.4 111,174.8 131,181.2Z" fill="url(#basalt-g4t)"/>
+<path d="M111,199.5 L131.2,193.3" stroke="#0000ff" stroke-width="3" fill="none"/>
+<path d="M319,171.4 298.5,167.8 298.5,255.4 319,261.4Z" fill="url(#basalt-g5l)"/>
+<path d="M339.6,163.1 319,171.4 319,261.4 339.6,255.5Z" fill="url(#basalt-g5r)"/>
+<path d="M298.5,209.5 L319,215.6" stroke="#000dff" stroke-width="4" fill="none"/>
+<path d="M319,215.6 L339.6,205.7" stroke="#ffffff" stroke-width="3" fill="none"/>
+<path d="M339.6,163.1 319,171.4 298.5,167.8 299,155.6 319,147.3 339.1,150.9Z" fill="url(#basalt-g5t)"/>
+<path d="M319,171.4 L339.6,163.1" stroke="#0000ff" stroke-width="3" fill="none"/>
+<path d="M152.9,165.4 132.5,157.2 132.5,255.4 152.9,261.4Z" fill="url(#basalt-g6l)"/>
+<path d="M173.2,161.5 152.9,165.4 152.9,261.4 173.2,255.4Z" fill="url(#basalt-g6r)"/>
+<path d="M132.5,203.8 L152.9,209.2" stroke="#000dff" stroke-width="4" fill="none"/>
+<path d="M152.9,209.2 L173.2,206.9" stroke="#ffffff" stroke-width="3" fill="none"/>
+<path d="M173.2,161.5 152.9,165.4 132.5,157.2 132.3,144.9 152.9,141.2 173.5,149.3Z" fill="url(#basalt-g6t)"/>
+<path d="M132.3,144.9 142.6,143.1 139.2,151.8Z" fill="#00a6ff"/>
+<path d="M152.9,165.4 L173.2,161.5" stroke="#0000ff" stroke-width="3" fill="none"/>
+<path d="M275.5,125.3 255.3,119.3 255.3,255.3 275.5,261.3Z" fill="url(#basalt-g7l)"/>
+<path d="M295.7,119.4 275.5,125.3 275.5,261.3 295.7,255.4Z" fill="url(#basalt-g7r)"/>
+<path d="M255.3,168.9 L275.5,172.6" stroke="#000dff" stroke-width="4" fill="none"/>
+<path d="M275.5,172.6 L295.7,168.1" stroke="#ffffff" stroke-width="3" fill="none"/>
+<path d="M295.7,119.4 275.5,125.3 255.3,119.3 254.9,107.1 275.5,101.3 296,107.2Z" fill="url(#basalt-g7t)"/>
+<path d="M275.5,125.3 L295.7,119.4" stroke="#0000ff" stroke-width="3" fill="none"/>
+<path d="M193.9,133.6 173.9,128.2 173.9,255.3 193.9,261.6Z" fill="url(#basalt-g8l)"/>
+<path d="M214.2,126.5 193.9,133.6 193.9,261.6 214.2,255.4Z" fill="url(#basalt-g8r)"/>
+<path d="M173.9,183.7 L193.9,190.3" stroke="#000dff" stroke-width="4" fill="none"/>
+<path d="M193.9,190.3 L214.2,182.4" stroke="#ffffff" stroke-width="3" fill="none"/>
+<path d="M214.2,126.5 193.9,133.6 173.9,128.2 173.4,116.1 193.9,108.8 213.9,114.4Z" fill="url(#basalt-g8t)"/>
+<path d="M213.9,114.4 214,120.4 207.2,120.8Z" fill="#00a6ff"/>
+<path d="M193.9,133.6 L214.2,126.5" stroke="#0000ff" stroke-width="3" fill="none"/>
+<path d="M234.5,113.3 214.2,109.6 214.2,255.4 234.5,261.3Z" fill="url(#basalt-g9l)"/>
+<path d="M255.3,105.3 234.5,113.3 234.5,261.3 255.3,255.5Z" fill="url(#basalt-g9r)"/>
+<path d="M214.2,183 L234.5,185.6" stroke="#000dff" stroke-width="4" fill="none"/>
+<path d="M234.5,185.6 L255.3,178.3" stroke="#ffffff" stroke-width="3" fill="none"/>
+<path d="M214.2,225.3 L234.5,232.2" stroke="#000dff" stroke-width="4" fill="none"/>
+<path d="M234.5,232.2 L255.3,222.3" stroke="#ffffff" stroke-width="3" fill="none"/>
+<path d="M255.3,105.3 234.5,113.3 214.2,109.6 213.9,97.3 234.5,89.2 255.1,92.9Z" fill="url(#basalt-g9t)"/>
+<path d="M234.5,113.3 L255.3,105.3" stroke="#0000ff" stroke-width="3" fill="none"/>
+<path d="M337.7,250.2 316.9,242.5 316.9,274.2 337.7,280.2Z" fill="url(#basalt-g10l)"/>
+<path d="M357.9,245.7 337.7,250.2 337.7,280.2 357.9,274.1Z" fill="url(#basalt-g10r)"/>
+<path d="M357.9,245.7 337.7,250.2 316.9,242.5 317,230.1 337.7,225.5 358,233.6Z" fill="url(#basalt-g10t)"/>
+<path d="M337.7,250.2 L357.9,245.7" stroke="#0000ff" stroke-width="3" fill="none"/>
+<path d="M131.6,224.2 111.5,218.1 111.5,274 131.6,280.2Z" fill="url(#basalt-g11l)"/>
+<path d="M151.7,218 131.6,224.2 131.6,280.2 151.7,274.1Z" fill="url(#basalt-g11r)"/>
+<path d="M151.7,218 131.6,224.2 111.5,218.1 111.3,206 131.6,199.5 152.3,205.7Z" fill="url(#basalt-g11t)"/>
+<path d="M131.6,224.2 L151.7,218" stroke="#0000ff" stroke-width="3" fill="none"/>
+<path d="M297.1,210.1 276.5,205 276.5,274.2 297.1,280.1Z" fill="url(#basalt-g12l)"/>
+<path d="M317.2,203.2 297.1,210.1 297.1,280.1 317.2,274Z" fill="url(#basalt-g12r)"/>
+<path d="M317.2,203.2 297.1,210.1 276.5,205 276.5,192.6 297.1,185.8 317.7,191Z" fill="url(#basalt-g12t)"/>
+<path d="M297.1,210.1 L317.2,203.2" stroke="#0000ff" stroke-width="3" fill="none"/>
+<path d="M173,246.2 152.5,239.4 152.5,274.2 173,280.2Z" fill="url(#basalt-g13l)"/>
+<path d="M193.6,241 173,246.2 173,280.2 193.6,274.2Z" fill="url(#basalt-g13r)"/>
+<path d="M193.6,241 173,246.2 152.5,239.4 152.8,227.1 173,221.8 193.6,228.6Z" fill="url(#basalt-g13t)"/>
+<path d="M173,246.2 L193.6,241" stroke="#0000ff" stroke-width="3" fill="none"/>
+<path d="M255,228.3 235,219.9 235,274 255,280.3Z" fill="url(#basalt-g14l)"/>
+<path d="M275.4,224.3 255,228.3 255,280.3 275.4,274.2Z" fill="url(#basalt-g14r)"/>
+<path d="M275.4,224.3 255,228.3 235,219.9 234.5,207.7 255,203.9 275.5,212Z" fill="url(#basalt-g14t)"/>
+<path d="M255,228.3 L275.4,224.3" stroke="#0000ff" stroke-width="3" fill="none"/>
+<path d="M215,198.2 194.5,191.4 194.5,274.2 215,280.2Z" fill="url(#basalt-g15l)"/>
+<path d="M235.6,192.9 215,198.2 215,280.2 235.6,274.2Z" fill="url(#basalt-g15r)"/>
+<path d="M194.5,232.6 L215,236.3" stroke="#000dff" stroke-width="4" fill="none"/>
+<path d="M215,236.3 L235.6,232.9" stroke="#ffffff" stroke-width="3" fill="none"/>
+<path d="M235.6,192.9 215,198.2 194.5,191.4 194.4,179.1 215,173.6 235.2,180.6Z" fill="url(#basalt-g15t)"/>
+<path d="M215,198.2 L235.6,192.9" stroke="#0000ff" stroke-width="3" fill="none"/></g>
+<g id="basalt-glow"><circle cx="207" cy="100" r="90" fill="url(#basalt-sun)"/><use href="#basalt-ink" filter="url(#kblack)"/></g>
+</defs>
+<g class="glow" style="filter:url(#htA)"><rect x="0" y="32" width="400" height="268" fill="url(#scrAM)"/><use href="#basalt-glow" style="mix-blend-mode:screen"/></g>
+<g class="ink" style="filter:url(#htD)"><rect x="0" y="32" width="400" height="268" fill="url(#scrKM)"/><use href="#basalt-ink" style="mix-blend-mode:screen"/></g>
+</svg>

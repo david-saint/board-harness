@@ -1,0 +1,164 @@
+/* board-harness web page: Desks design tokens (light theme only, 100% offline).
+   Verbatim values from design/tokens.css; fonts bundled via @fontsource in main.tsx. */
+
+:root {
+  /* Surfaces, lightest to darkest */
+  --bg: #f6f2ea; /* page, desks, header */
+  --bg2: #efe9de; /* board panel, inputs, quiet buttons */
+  --bg3: #e6ddcd; /* position-strip track, selected filter, @mention tag */
+  --rule: #ddd3c2; /* hairlines between panels and sections */
+
+  /* Ink */
+  --ink: #1f1b16; /* text, primary buttons */
+  --ink2: #4b443b; /* secondary text */
+  --ink3: #655d52; /* labels, times, post numbers (4.5:1+ on --bg2/--bg3) */
+  --onink: #f6f2ea; /* text on --ink */
+
+  /* Signal colours, used sparingly */
+  --amber: #e0952a; /* working state, progress, focus ring */
+  --amberink: #7a5200; /* amber text ("Working", "Stalled", "Added in v4") */
+  --amberbg: #f4e2c2; /* "new in this version" highlight, @user tag */
+  --fail: #a8401a; /* failed state, harness failure notice */
+
+  /* Illustration */
+  --dot: #3b342c; /* halftone ink */
+
+  /* Type */
+  --serif: "Source Serif 4", Georgia, serif;
+  --sans: "IBM Plex Sans", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, monospace;
+
+  /* Layout */
+  --header-h: 76px;
+  --strip-h: 92px;
+  --panel-board: 640px;
+  --panel-desk: 680px;
+  --panel-folder: 1000px;
+  --radius: 8px;
+  --radius-lg: 13px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--ink);
+  font: 15px/1.5 var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+.serif {
+  font-family: var(--serif);
+}
+
+.mono {
+  font-family: var(--mono);
+}
+
+a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--rule);
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+}
+
+a:hover {
+  color: var(--ink);
+  text-decoration-color: var(--ink);
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  background: none;
+  border: 0;
+  padding: 0;
+}
+
+button:disabled {
+  cursor: default;
+}
+
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--ink3);
+  opacity: 1;
+}
+
+h1,
+h2,
+h3,
+h4,
+p,
+figure,
+blockquote {
+  margin: 0;
+}
+
+pre {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+:is(a, button, input, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: 2px;
+}
+
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* Scrollbars: thin 4px rounded thumb, no track, hidden until hovered or .is-scrolling */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+*:hover,
+.is-scrolling {
+  scrollbar-color: rgba(31, 27, 22, 0.32) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  border-radius: 5px;
+  border: 3px solid transparent;
+  background: transparent;
+  background-clip: padding-box;
+}
+
+:hover::-webkit-scrollbar-thumb,
+.is-scrolling::-webkit-scrollbar-thumb {
+  background-color: rgba(31, 27, 22, 0.32);
+}

@@ -1,0 +1,261 @@
+#!/bin/sh
+# Thin POSIX Mac launcher for board-harness.
+# Requires ONLY Docker on the host (no Python, Node, or jq required on macOS).
+#
+# Launcher commands (start, resume, stop, delete, restart, open):
+#   Invoke a short-lived Python helper container (`board-harness-helper`) to inspect
+#   catalogue/config/session state and emit single-line `shlex.quote`-escaped commands,
+#   then execute each line in order on the Mac, aborting at the first non-zero exit.
+#   API key VALUES are never passed to the helper container; only env-var presence names
+#   are forwarded, and keys flow directly from this shell's environment into the server's
+#   one-shot `0600` Unix socket via `docker exec -i`.
+#
+# In-session commands (read, post, message, status, interrupt, pause, unpause):
+#   Forwarded directly to `board-harness-cli` inside the running server container via
+#   `docker exec`.
+
+set -eu
+
+SERVER_IMAGE="${BOARD_HARNESS_SERVER_IMAGE:-board-harness-server:latest}"
+CONFIG_PATH="${BOARD_HARNESS_CONFIG:-${HOME}/.config/board-harness/config.toml}"
+
+usage() {
+    cat <<'EOF'
+usage: board-harness <command> [args]
+
+Launcher commands:
+  start [options]          Start a new session
+    --session-dir DIR        Target session folder
+    --session-id ID          Explicit session id
+    --model SPEC             Agent model (repeatable, e.g. --model opus --model gemini@low)
+    --network open|closed    Agent network mode (default: open)
+    --problem TEXT           Problem statement text
+    --problem-file PATH      Path to problem statement file
+    --file PATH              Starting file or folder to copy into /shared (repeatable)
+  resume <session_dir>     Resume a stopped session without recreating agent containers
+  stop <session_dir>       Stop a running session (preserves agent containers & packages)
+  restart <session_dir> <agent>
+                           Restart a failed agent (starts container if dead)
+  open <session_dir>       Mint a fresh single-use web UI link and open it in the browser
+  delete <session_dir> [--yes]
+                           Remove containers, networks, and (if confirmed) session folder
+
+In-session commands (forwarded to the live server container):
+  read [N|A-B] [--author NAME] [--search TEXT]
+  post [TEXT...]
+  message <agent> <text...>
+  status
+  interrupt <agent>
+  pause [agent]
+  unpause [agent]
+EOF
+}
+
+die() {
+    printf 'error: %s\n' "$1" >&2
+    exit 1
+}
+
+require_docker() {
+    command -v docker >/dev/null 2>&1 || die "docker CLI is required on PATH"
+}
+
+live_server_containers() {
+    docker ps --filter "label=board-harness.role=server" --format '{{.Names}}'
+}
+
+run_plan_lines() {
+    _bh_plan="$1"
+    # Execute each single-line shlex.quote-escaped command in order, failing fast.
+    while IFS= read -r _bh_line; do
+        [ -z "$_bh_line" ] && continue
+        sh -c "$_bh_line"
+    done <<EOF
+$_bh_plan
+EOF
+}
+
+invoke_helper() {
+    _bh_mount_dir="$1"
+    shift
+
+    if [ -n "$_bh_mount_dir" ] && [ -f "$CONFIG_PATH" ]; then
+        docker run --rm --entrypoint board-harness-helper \
+            -v "${CONFIG_PATH}:/etc/board-harness/config.toml:ro" \
+            -e "BOARD_HARNESS_CONFIG=/etc/board-harness/config.toml" \
+            -v "${_bh_mount_dir}:/work-session:ro" \
+            "$SERVER_IMAGE" "$@"
+    elif [ -n "$_bh_mount_dir" ]; then
+        docker run --rm --entrypoint board-harness-helper \
+            -v "${_bh_mount_dir}:/work-session:ro" \
+            "$SERVER_IMAGE" "$@"
+    elif [ -f "$CONFIG_PATH" ]; then
+        docker run --rm --entrypoint board-harness-helper \
+            -v "${CONFIG_PATH}:/etc/board-harness/config.toml:ro" \
+            -e "BOARD_HARNESS_CONFIG=/etc/board-harness/config.toml" \
+            "$SERVER_IMAGE" "$@"
+    else
+        docker run --rm --entrypoint board-harness-helper \
+            "$SERVER_IMAGE" "$@"
+    fi
+}
+
+cmd_start() {
+    _bh_live=$(live_server_containers)
+    set -- start "$@"
+    for _bh_var in ANTHROPIC_API_KEY GEMINI_API_KEY OPENROUTER_API_KEY; do
+        eval "_bh_val=\${${_bh_var}:-}"
+        if [ -n "$_bh_val" ]; then
+            set -- "$@" --present-key-env "$_bh_var"
+        fi
+    done
+    if [ -n "$_bh_live" ]; then
+        while IFS= read -r _bh_ctr; do
+            [ -n "$_bh_ctr" ] && set -- "$@" --live-server "$_bh_ctr"
+        done <<EOF
+$_bh_live
+EOF
+    fi
+    _bh_plan=$(invoke_helper "" "$@")
+    run_plan_lines "$_bh_plan"
+}
+
+cmd_resume() {
+    [ $# -ge 1 ] || die "usage: board-harness resume <session_dir>"
+    _bh_sdir="$1"
+    shift
+    [ -d "$_bh_sdir" ] || die "session directory does not exist: $_bh_sdir"
+    _bh_live=$(live_server_containers)
+    set -- resume /work-session --host-session-dir "$_bh_sdir" "$@"
+    for _bh_var in ANTHROPIC_API_KEY GEMINI_API_KEY OPENROUTER_API_KEY; do
+        eval "_bh_val=\${${_bh_var}:-}"
+        if [ -n "$_bh_val" ]; then
+            set -- "$@" --present-key-env "$_bh_var"
+        fi
+    done
+    if [ -n "$_bh_live" ]; then
+        while IFS= read -r _bh_ctr; do
+            [ -n "$_bh_ctr" ] && set -- "$@" --live-server "$_bh_ctr"
+        done <<EOF
+$_bh_live
+EOF
+    fi
+    _bh_plan=$(invoke_helper "$_bh_sdir" "$@")
+    run_plan_lines "$_bh_plan"
+}
+
+cmd_stop() {
+    [ $# -ge 1 ] || die "usage: board-harness stop <session_dir>"
+    _bh_sdir="$1"
+    [ -d "$_bh_sdir" ] || die "session directory does not exist: $_bh_sdir"
+    _bh_plan=$(invoke_helper "$_bh_sdir" stop /work-session --host-session-dir "$_bh_sdir")
+    run_plan_lines "$_bh_plan"
+}
+
+cmd_restart() {
+    [ $# -ge 2 ] || die "usage: board-harness restart <session_dir> <agent_name>"
+    _bh_sdir="$1"
+    _bh_agent="$2"
+    [ -d "$_bh_sdir" ] || die "session directory does not exist: $_bh_sdir"
+    _bh_plan=$(invoke_helper "$_bh_sdir" restart /work-session "$_bh_agent" --host-session-dir "$_bh_sdir")
+    run_plan_lines "$_bh_plan"
+}
+
+cmd_open() {
+    [ $# -ge 1 ] || die "usage: board-harness open <session_dir>"
+    _bh_sdir="$1"
+    [ -d "$_bh_sdir" ] || die "session directory does not exist: $_bh_sdir"
+    _bh_plan=$(invoke_helper "$_bh_sdir" open /work-session --host-session-dir "$_bh_sdir")
+    run_plan_lines "$_bh_plan"
+}
+
+cmd_delete() {
+    [ $# -ge 1 ] || die "usage: board-harness delete <session_dir> [--yes]"
+    _bh_sdir="$1"
+    shift
+    [ -d "$_bh_sdir" ] || die "session directory does not exist: $_bh_sdir"
+
+    _bh_remove_folder=0
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --yes|-y|--remove-folder)
+                _bh_remove_folder=1
+                ;;
+            *)
+                die "unknown option for delete: $1"
+                ;;
+        esac
+        shift
+    done
+
+    if [ "$_bh_remove_folder" -eq 0 ] && [ -t 0 ]; then
+        printf 'Delete session folder %s on disk as well? [y/N] ' "$_bh_sdir" >&2
+        read -r _bh_reply || _bh_reply=""
+        case "$_bh_reply" in
+            y|Y|yes|YES) _bh_remove_folder=1 ;;
+        esac
+    fi
+
+    if [ "$_bh_remove_folder" -eq 1 ]; then
+        _bh_plan=$(invoke_helper "$_bh_sdir" delete /work-session --host-session-dir "$_bh_sdir" --remove-folder)
+    else
+        _bh_plan=$(invoke_helper "$_bh_sdir" delete /work-session --host-session-dir "$_bh_sdir")
+    fi
+    run_plan_lines "$_bh_plan"
+}
+
+cmd_in_session() {
+    _bh_sub="$1"
+    shift
+    _bh_server=$(live_server_containers | head -n 1)
+    [ -n "$_bh_server" ] || die "no running board-harness session found"
+    exec docker exec -i "$_bh_server" board-harness-cli "$_bh_sub" "$@"
+}
+
+if [ $# -eq 0 ]; then
+    usage >&2
+    exit 2
+fi
+
+_bh_cmd="$1"
+shift
+
+case "$_bh_cmd" in
+    -h|--help|help)
+        usage
+        exit 0
+        ;;
+    start)
+        require_docker
+        cmd_start "$@"
+        ;;
+    resume)
+        require_docker
+        cmd_resume "$@"
+        ;;
+    stop)
+        require_docker
+        cmd_stop "$@"
+        ;;
+    restart)
+        require_docker
+        cmd_restart "$@"
+        ;;
+    open)
+        require_docker
+        cmd_open "$@"
+        ;;
+    delete)
+        require_docker
+        cmd_delete "$@"
+        ;;
+    read|post|message|status|interrupt|pause|unpause)
+        require_docker
+        cmd_in_session "$_bh_cmd" "$@"
+        ;;
+    *)
+        printf 'error: unknown command %s\n' "$_bh_cmd" >&2
+        usage >&2
+        exit 2
+        ;;
+esac

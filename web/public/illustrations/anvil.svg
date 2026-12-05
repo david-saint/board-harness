@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 32 400 268" width="400" height="268" role="img" aria-label="anvil, drawn as a blacksmith's anvil on a wooden stump">
+<title>anvil, drawn as a blacksmith's anvil on a wooden stump</title>
+<defs><radialGradient id="spotg" cx="0.5" cy="0.5" r="0.7071"><stop offset="0" stop-color="#ff0000"/><stop offset="0.25" stop-color="#ef0000"/><stop offset="0.5" stop-color="#bf0000"/><stop offset="0.75" stop-color="#700000"/><stop offset="1" stop-color="#000000"/></radialGradient><pattern id="scrKM" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="url(#spotg)"/></pattern><pattern id="scrAM" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(15)"><rect width="6" height="6" fill="url(#spotg)"/></pattern><filter id="htD" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.5 -0.5 0.5 0 0"/><feComponentTransfer result="m"><feFuncA type="linear" slope="14" intercept="-7.3"/></feComponentTransfer><feFlood flood-color="#3b342c"/><feComposite operator="in" in2="m"/></filter><filter id="htA" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.5 0.5 0 0 0"/><feComponentTransfer result="m"><feFuncA type="linear" slope="14" intercept="-7.3"/></feComponentTransfer><feFlood flood-color="#e0952a"/><feComposite operator="in" in2="m"/></filter><filter id="kblack" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0"/></filter><radialGradient id="shadowg"><stop offset="0" stop-color="#005766"/><stop offset="1" stop-color="#00000f"/></radialGradient>
+<linearGradient id="anvil-front" gradientUnits="userSpaceOnUse" x1="150" y1="120" x2="330" y2="200">
+<stop offset="0" stop-color="#0094ff"/><stop offset="0.5" stop-color="#0061ff"/><stop offset="1" stop-color="#0024ff"/></linearGradient>
+<linearGradient id="anvil-horn" gradientUnits="userSpaceOnUse" x1="0" y1="128" x2="0" y2="166">
+<stop offset="0" stop-color="#00ccff"/><stop offset="0.4" stop-color="#0073ff"/><stop offset="1" stop-color="#0000ff"/></linearGradient>
+<linearGradient id="anvil-top" gradientUnits="userSpaceOnUse" x1="200" y1="122" x2="335" y2="112">
+<stop offset="0" stop-color="#00d6ff"/><stop offset="1" stop-color="#008aff"/></linearGradient>
+<linearGradient id="anvil-waist" gradientUnits="userSpaceOnUse" x1="176" y1="0" x2="286" y2="0">
+<stop offset="0" stop-color="#0073ff"/><stop offset="0.3" stop-color="#002eff"/><stop offset="1" stop-color="#0000ff"/></linearGradient>
+<linearGradient id="anvil-stump" gradientUnits="userSpaceOnUse" x1="146" y1="0" x2="310" y2="0">
+<stop offset="0" stop-color="#009eff"/><stop offset="0.25" stop-color="#00c7ff"/><stop offset="0.6" stop-color="#0073ff"/><stop offset="1" stop-color="#0019ff"/></linearGradient>
+<linearGradient id="anvil-stumptop" gradientUnits="userSpaceOnUse" x1="150" y1="205" x2="310" y2="225">
+<stop offset="0" stop-color="#00ebff"/><stop offset="1" stop-color="#00b2ff"/></linearGradient>
+<linearGradient id="anvil-plate" gradientUnits="userSpaceOnUse" x1="200" y1="0" x2="322" y2="0">
+<stop offset="0" stop-color="#00b2ff"/><stop offset="1" stop-color="#0047ff"/></linearGradient>
+<radialGradient id="anvil-sun" gradientUnits="userSpaceOnUse" cx="214.0" cy="118.0" r="90.0" fx="192.0" fy="98.0"><stop offset="0" stop-color="#00b200"/><stop offset="0.55" stop-color="#008f00"/><stop offset="0.88" stop-color="#006b00"/><stop offset="1" stop-color="#000000"/></radialGradient>
+<g id="anvil-ink"><rect x="30" y="268" width="340" height="2.6" rx="1.3" fill="#00529e"/><ellipse cx="232" cy="266" rx="112" ry="9" fill="url(#shadowg)"/>
+<g transform="translate(210,268) scale(1.14) translate(-212,-268)"><path d="M151,214 C147,228 153,242 147,256 C146,262 144,266 142,268 C180,273 278,273 314,268 C310,264 308,260 308,254 C304,240 310,228 306,214 Z" fill="url(#anvil-stump)"/>
+<path d="M160,230 C158.7,237.7 161.3,244.3 159.3,252" fill="none" stroke="#0026ff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M174,238 C172,247.8 176,256.2 173,266" fill="none" stroke="#0026ff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M186,228 C185.5,233.6 186.5,238.4 185.7,244" fill="none" stroke="#0026ff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M198,246 C196.3,253.7 199.7,260.3 197.1,268" fill="none" stroke="#0026ff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M214,232 C211.8,241.1 216.2,248.9 212.9,258" fill="none" stroke="#0026ff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M228,240 C227.5,244.2 228.5,247.8 227.8,252" fill="none" stroke="#0000ff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M242,230 C244.1,241.9 239.9,252.1 243,264" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M256,244 C257.5,252.4 254.5,259.6 256.8,268" fill="none" stroke="#ffffff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M268,232 C269.3,238.3 266.7,243.7 268.7,250" fill="none" stroke="#ffffff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M282,238 C280.6,247.8 283.4,256.2 281.3,266" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M294,230 C294.2,236.3 293.8,241.7 294.1,248" fill="none" stroke="#ffffff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M300,250 C298.9,255.6 301.1,260.4 299.4,266" fill="none" stroke="#ffffff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M156,244 L157,252" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M180,252 L181,262" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M168,226 L169,232" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M204,236 L205,243" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M150,216 C150,212.7 153.3,208.7 160,206 C166.7,203.3 178.7,201.3 190,200 C201.3,198.7 215,198 228,198 C241,198 256.7,198.7 268,200 C279.3,201.3 289.5,203.3 296,206 C302.5,208.7 306.7,212.7 307,216 C307.3,219.3 304.5,223.3 298,226 C291.5,228.7 279.7,230.7 268,232 C256.3,233.3 241.3,234 228,234 C214.7,234 199.3,233.3 188,232 C176.7,230.7 166.3,228.7 160,226 C153.7,223.3 150,219.3 150,216 Z" fill="#004dff"/>
+<path d="M156,216 C156,213.3 160,210.2 166,208 C172,205.8 181.7,204 192,203 C202.3,202 215.7,202 228,202 C240.3,202 255.3,202 266,203 C276.7,204 286.2,205.8 292,208 C297.8,210.2 301,213.3 301,216 C301,218.7 297.8,221.8 292,224 C286.2,226.2 276.7,228 266,229 C255.3,230 240.7,230 228,230 C215.3,230 200.3,230 190,229 C179.7,228 171.7,226.2 166,224 C160.3,221.8 156,218.7 156,216 Z" fill="url(#anvil-stumptop)"/>
+<path d="M292,216 C291.7,216.6 292.1,218.4 290.3,219.6 C288.6,220.7 285.3,221.8 281.3,222.8 C277.2,223.7 271.6,224.6 266,225.3 C260.3,226 253.8,226.6 247.4,226.9 C241.1,227.3 234.5,227.5 228,227.5 C221.5,227.5 214.9,227.3 208.6,226.9 C202.2,226.6 195.7,226 190,225.3 C184.4,224.6 178.8,223.7 174.7,222.8 C170.7,221.8 167.4,220.7 165.7,219.6 C163.9,218.4 163.5,217.2 164,216 C164.5,214.8 166.3,213.6 168.6,212.4 C170.9,211.3 174,210.2 177.7,209.2 C181.4,208.3 185.7,207.4 190.7,206.7 C195.8,206 201.7,205.4 207.9,205.1 C214.1,204.7 221.3,204.5 228,204.5 C234.7,204.5 241.9,204.7 248.1,205.1 C254.3,205.4 260.2,206 265.3,206.7 C270.3,207.4 274.6,208.3 278.3,209.2 C282,210.2 285.9,211.9 287.4,212.4 Z" fill="none" stroke="#0094ff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M280.3,216 C279.9,216.5 279.6,217.9 277.9,218.8 C276.1,219.7 273,220.5 269.6,221.3 C266.2,222 261.8,222.7 257.4,223.3 C253,223.8 248.2,224.3 243.3,224.6 C238.4,224.8 233.2,225 228,225 C222.8,225 217.2,224.8 212.1,224.6 C206.9,224.3 201.5,223.8 197.2,223.3 C192.8,222.7 188.7,222 185.8,221.3 C182.9,220.5 180.8,219.7 179.6,218.8 C178.3,217.9 178.1,216.9 178.3,216 C178.5,215.1 179.4,214.1 180.9,213.2 C182.3,212.3 184.3,211.5 187.1,210.7 C189.8,210 193.3,209.3 197.5,208.7 C201.6,208.2 206.7,207.7 211.8,207.4 C216.9,207.2 222.7,207 228,207 C233.3,207 238.7,207.2 243.6,207.4 C248.4,207.7 253,208.2 257.1,208.7 C261.2,209.3 265.1,210 268.3,210.7 C271.5,211.5 275.2,212.8 276.6,213.2 Z" fill="none" stroke="#00a3ff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M267,216 C266.6,216.4 265.8,217.4 264.4,218.1 C262.9,218.8 260.6,219.4 258.1,220 C255.7,220.6 252.8,221.1 249.7,221.5 C246.6,221.9 243.2,222.3 239.6,222.5 C236,222.7 231.9,222.8 228,222.8 C224.1,222.8 219.7,222.7 215.9,222.5 C212.1,222.3 208.3,221.9 205.2,221.5 C202.1,221.1 199.4,220.6 197.4,220 C195.3,219.4 193.9,218.8 192.8,218.1 C191.7,217.4 191.2,216.7 191,216 C190.9,215.3 191.1,214.6 192.1,213.9 C193,213.2 194.5,212.6 196.6,212 C198.8,211.4 201.8,210.9 205,210.5 C208.2,210.1 212.3,209.7 216.1,209.5 C219.9,209.3 224.1,209.2 228,209.2 C231.9,209.2 235.8,209.3 239.4,209.5 C243,209.7 246.6,210.1 249.8,210.5 C253.1,210.9 256.3,211.4 258.8,212 C261.4,212.6 264,213.6 265.1,213.9 Z" fill="none" stroke="#00b2ff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M253.1,216 C252.8,216.2 252.2,216.9 251.3,217.4 C250.4,217.8 249.1,218.3 247.6,218.6 C246.2,219 244.5,219.4 242.5,219.6 C240.5,219.9 238.3,220.1 235.8,220.3 C233.4,220.4 230.6,220.5 228,220.5 C225.4,220.5 222.5,220.4 220.1,220.3 C217.7,220.1 215.3,219.9 213.4,219.6 C211.4,219.4 209.7,219 208.3,218.6 C206.9,218.3 205.7,217.8 204.9,217.4 C204,216.9 203.3,216.5 203.1,216 C202.9,215.5 203,215.1 203.7,214.6 C204.4,214.2 205.6,213.7 207.2,213.4 C208.7,213 210.9,212.6 213.1,212.4 C215.3,212.1 217.9,211.9 220.4,211.7 C222.9,211.6 225.5,211.5 228,211.5 C230.5,211.5 233.1,211.6 235.6,211.7 C238,211.9 240.6,212.1 242.8,212.4 C245,212.6 247.2,213 248.8,213.4 C250.4,213.7 251.8,214.4 252.4,214.6 Z" fill="none" stroke="#00b8ff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M206,229 L212,222 L209,218" fill="none" stroke="#0019ff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+<g transform="translate(15,-12)"><path d="M86,140 C110,132 148,129 176,129 L200,129 L200,122 L320,122 L320,147 C304,149 284,152 273,161 C262,171 261,191 279,205 C284,209 288,213 291,219 L250,219 C246,210 238,206 227,206 C216,206 208,210 204,219 L161,219 C163,213 167,209 172,205 C190,191 192,173 184,165 C166,155 116,146 86,140 Z" fill="#0000ff"/></g>
+<path d="M86,140 C110,132 148,129 176,129 L200,129 L200,122 L320,122 L320,147 C304,149 284,152 273,161 C262,171 261,191 279,205 C284,209 288,213 291,219 L250,219 C246,210 238,206 227,206 C216,206 208,210 204,219 L161,219 C163,213 167,209 172,205 C190,191 192,173 184,165 C166,155 116,146 86,140 Z" fill="url(#anvil-front)"/>
+<path d="M200,122 L320,122 L320,147 C312,148 304,149 298,150 L200,150 Z" fill="url(#anvil-plate)"/>
+<path d="M86,140 C110,132 148,129 176,129 L186,129 L186,165 C168,153 118,144 86,140 Z" fill="url(#anvil-horn)"/>
+<path d="M184,165 C192,173 190,191 172,205 L279,205 C261,191 262,171 273,161 C250,156 210,158 184,165 Z" fill="url(#anvil-waist)"/>
+<path d="M172,205 C168,209 164,213 161,219 L170,219 C172,214 176,210 182,206 Z" fill="#00bfff"/>
+<path d="M172,205 L279,205 L276,210 L180,210 Z" fill="#0080ff"/>
+<path d="M86,140 C110,132 148,129 176,129 L191,117 C160,117 118,122 93,134 Z" fill="#00b2ff"/>
+<path d="M176,129 L200,129 L215,117 L191,117 Z" fill="#00a8ff"/>
+<path d="M200,129 L200,122 L215,110 L215,117 Z" fill="#00e6ff"/>
+<path d="M200,122 L320,122 L335,110 L215,110 Z" fill="url(#anvil-top)"/>
+<path d="M284,119 L298,119 L305,113 L291,113 Z" fill="#0000ff"/>
+<ellipse cx="268" cy="116" rx="5" ry="3" fill="#0000ff"/>
+<path d="M203,123.6 L318,123.6" fill="none" stroke="#ffffff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M92,138 C116,131 150,130.5 176,130.5 L198,130.5" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M200,128 L200,124" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M321.5,124 L321.5,145" fill="none" stroke="#0073ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M201.5,150 L298,150" fill="none" stroke="#0000ff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M176,206.5 L276,206.5" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M187,170 C192,180 189,192 178,202" fill="none" stroke="#00b2ff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></g></g>
+<g id="anvil-glow"><circle cx="214" cy="118" r="90" fill="url(#anvil-sun)"/><use href="#anvil-ink" filter="url(#kblack)"/></g>
+</defs>
+<g class="glow" style="filter:url(#htA)"><rect x="0" y="32" width="400" height="268" fill="url(#scrAM)"/><use href="#anvil-glow" style="mix-blend-mode:screen"/></g>
+<g class="ink" style="filter:url(#htD)"><rect x="0" y="32" width="400" height="268" fill="url(#scrKM)"/><use href="#anvil-ink" style="mix-blend-mode:screen"/></g>
+</svg>

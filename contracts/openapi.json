@@ -1,0 +1,2592 @@
+{
+  "components": {
+    "schemas": {
+      "AgentPollResponse": {
+        "properties": {
+          "cancel": {
+            "default": false,
+            "title": "Cancel",
+            "type": "boolean"
+          },
+          "queued_dms": {
+            "items": {
+              "$ref": "#/components/schemas/DirectMessageView"
+            },
+            "title": "Queued Dms",
+            "type": "array"
+          },
+          "restart": {
+            "default": false,
+            "title": "Restart",
+            "type": "boolean"
+          },
+          "stop": {
+            "default": false,
+            "title": "Stop",
+            "type": "boolean"
+          },
+          "wake": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WakePayload"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "AgentPollResponse",
+        "type": "object"
+      },
+      "AgentStepView": {
+        "properties": {
+          "agent_name": {
+            "title": "Agent Name",
+            "type": "string"
+          },
+          "cmd_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cmd Id"
+          },
+          "command": {
+            "default": "",
+            "title": "Command",
+            "type": "string"
+          },
+          "description": {
+            "default": "",
+            "title": "Description",
+            "type": "string"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          },
+          "exit_code": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exit Code"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "linked_file_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linked File Path"
+          },
+          "linked_file_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linked File Version"
+          },
+          "linked_post_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linked Post Id"
+          },
+          "output_preview": {
+            "default": "",
+            "title": "Output Preview",
+            "type": "string"
+          },
+          "output_truncated": {
+            "default": false,
+            "title": "Output Truncated",
+            "type": "boolean"
+          },
+          "started_at": {
+            "title": "Started At",
+            "type": "string"
+          },
+          "step_kind": {
+            "enum": [
+              "command",
+              "assistant",
+              "notice",
+              "error"
+            ],
+            "title": "Step Kind",
+            "type": "string"
+          },
+          "turn_number": {
+            "title": "Turn Number",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "agent_name",
+          "turn_number",
+          "step_kind",
+          "started_at"
+        ],
+        "title": "AgentStepView",
+        "type": "object"
+      },
+      "AgentView": {
+        "properties": {
+          "container_alive": {
+            "default": true,
+            "title": "Container Alive",
+            "type": "boolean"
+          },
+          "current_activity_cmd": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Activity Cmd"
+          },
+          "current_activity_desc": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Activity Desc"
+          },
+          "current_activity_started_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Activity Started At"
+          },
+          "direct_messages": {
+            "items": {
+              "$ref": "#/components/schemas/DirectMessageView"
+            },
+            "title": "Direct Messages",
+            "type": "array"
+          },
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "freehand_provider": {
+            "enum": [
+              "anthropic",
+              "openai-chat"
+            ],
+            "title": "Freehand Provider",
+            "type": "string"
+          },
+          "internal_state": {
+            "enum": [
+              "idle",
+              "wake_in_flight",
+              "working",
+              "paused",
+              "failed"
+            ],
+            "title": "Internal State",
+            "type": "string"
+          },
+          "last_failed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Failed At"
+          },
+          "last_failure_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Failure Reason"
+          },
+          "last_restarted_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Restarted At"
+          },
+          "model_alias": {
+            "title": "Model Alias",
+            "type": "string"
+          },
+          "model_id": {
+            "title": "Model Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "provider_route": {
+            "enum": [
+              "anthropic",
+              "gemini",
+              "openrouter"
+            ],
+            "title": "Provider Route",
+            "type": "string"
+          },
+          "reasoning_effort": {
+            "title": "Reasoning Effort",
+            "type": "string"
+          },
+          "recent_steps": {
+            "items": {
+              "$ref": "#/components/schemas/AgentStepView"
+            },
+            "title": "Recent Steps",
+            "type": "array"
+          },
+          "spend": {
+            "$ref": "#/components/schemas/SpendTotals"
+          },
+          "state": {
+            "enum": [
+              "idle",
+              "working",
+              "paused",
+              "failed"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "turn_number": {
+            "default": 0,
+            "title": "Turn Number",
+            "type": "integer"
+          },
+          "turn_started_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Turn Started At"
+          }
+        },
+        "required": [
+          "name",
+          "model_alias",
+          "display_name",
+          "provider_route",
+          "freehand_provider",
+          "model_id",
+          "reasoning_effort",
+          "state",
+          "internal_state"
+        ],
+        "title": "AgentView",
+        "type": "object"
+      },
+      "CommandEndRequest": {
+        "properties": {
+          "changed_paths": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Changed Paths",
+            "type": "array"
+          },
+          "cmd_id": {
+            "title": "Cmd Id",
+            "type": "string"
+          },
+          "deleted_paths": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Deleted Paths",
+            "type": "array"
+          },
+          "ended_mono": {
+            "title": "Ended Mono",
+            "type": "number"
+          },
+          "exit_code": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exit Code"
+          },
+          "output_full_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Full Path"
+          },
+          "output_preview": {
+            "default": "",
+            "title": "Output Preview",
+            "type": "string"
+          },
+          "output_truncated": {
+            "default": false,
+            "title": "Output Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "cmd_id",
+          "ended_mono"
+        ],
+        "title": "CommandEndRequest",
+        "type": "object"
+      },
+      "CommandStartRequest": {
+        "properties": {
+          "cmd_id": {
+            "title": "Cmd Id",
+            "type": "string"
+          },
+          "command": {
+            "default": "",
+            "title": "Command",
+            "type": "string"
+          },
+          "description": {
+            "default": "",
+            "title": "Description",
+            "type": "string"
+          },
+          "started_mono": {
+            "title": "Started Mono",
+            "type": "number"
+          }
+        },
+        "required": [
+          "cmd_id",
+          "started_mono"
+        ],
+        "title": "CommandStartRequest",
+        "type": "object"
+      },
+      "DirectMessageView": {
+        "properties": {
+          "agent_name": {
+            "title": "Agent Name",
+            "type": "string"
+          },
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "delivered": {
+            "title": "Delivered",
+            "type": "boolean"
+          },
+          "direction": {
+            "enum": [
+              "user_to_agent",
+              "agent_to_user"
+            ],
+            "title": "Direction",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "turn_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Turn Number"
+          }
+        },
+        "required": [
+          "id",
+          "agent_name",
+          "direction",
+          "body",
+          "delivered",
+          "created_at"
+        ],
+        "title": "DirectMessageView",
+        "type": "object"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "HeartbeatRequest": {
+        "properties": {
+          "mono": {
+            "title": "Mono",
+            "type": "number"
+          },
+          "wall": {
+            "title": "Wall",
+            "type": "number"
+          }
+        },
+        "required": [
+          "mono",
+          "wall"
+        ],
+        "title": "HeartbeatRequest",
+        "type": "object"
+      },
+      "PostView": {
+        "properties": {
+          "author": {
+            "title": "Author",
+            "type": "string"
+          },
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "mentions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Mentions",
+            "type": "array"
+          },
+          "notified_user": {
+            "default": false,
+            "title": "Notified User",
+            "type": "boolean"
+          },
+          "referenced_files": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Referenced Files",
+            "type": "array"
+          },
+          "woke_agents": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Woke Agents",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "author",
+          "body",
+          "created_at"
+        ],
+        "title": "PostView",
+        "type": "object"
+      },
+      "SessionHeaderView": {
+        "properties": {
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "host_shared_path": {
+            "default": "",
+            "title": "Host Shared Path",
+            "type": "string"
+          },
+          "network_mode": {
+            "enum": [
+              "open",
+              "closed"
+            ],
+            "title": "Network Mode",
+            "type": "string"
+          },
+          "session_id": {
+            "title": "Session Id",
+            "type": "string"
+          },
+          "spend_alert_step_usd": {
+            "default": 5.0,
+            "title": "Spend Alert Step Usd",
+            "type": "number"
+          },
+          "spend_usd": {
+            "default": 0.0,
+            "title": "Spend Usd",
+            "type": "number"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "quiet",
+              "stalled",
+              "paused",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "updated_at": {
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "session_id",
+          "title",
+          "network_mode",
+          "status",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "SessionHeaderView",
+        "type": "object"
+      },
+      "SessionSnapshot": {
+        "properties": {
+          "agents": {
+            "items": {
+              "$ref": "#/components/schemas/AgentView"
+            },
+            "title": "Agents",
+            "type": "array"
+          },
+          "last_event_id": {
+            "default": 0,
+            "title": "Last Event Id",
+            "type": "integer"
+          },
+          "posts": {
+            "items": {
+              "$ref": "#/components/schemas/PostView"
+            },
+            "title": "Posts",
+            "type": "array"
+          },
+          "session": {
+            "$ref": "#/components/schemas/SessionHeaderView"
+          },
+          "shared_files": {
+            "items": {
+              "$ref": "#/components/schemas/SharedFileView"
+            },
+            "title": "Shared Files",
+            "type": "array"
+          }
+        },
+        "required": [
+          "session"
+        ],
+        "title": "SessionSnapshot",
+        "type": "object"
+      },
+      "SharedDiffHunk": {
+        "properties": {
+          "heading": {
+            "default": "",
+            "title": "Heading",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "unchanged",
+              "added",
+              "removed",
+              "changed"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "line_count": {
+            "default": 0,
+            "title": "Line Count",
+            "type": "integer"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "text"
+        ],
+        "title": "SharedDiffHunk",
+        "type": "object"
+      },
+      "SharedDiffView": {
+        "properties": {
+          "ambiguous": {
+            "default": false,
+            "title": "Ambiguous",
+            "type": "boolean"
+          },
+          "author": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Author"
+          },
+          "from_version": {
+            "title": "From Version",
+            "type": "integer"
+          },
+          "hunks": {
+            "items": {
+              "$ref": "#/components/schemas/SharedDiffHunk"
+            },
+            "title": "Hunks",
+            "type": "array"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "to_version": {
+            "title": "To Version",
+            "type": "integer"
+          },
+          "unified_diff": {
+            "title": "Unified Diff",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "from_version",
+          "to_version",
+          "summary",
+          "unified_diff"
+        ],
+        "title": "SharedDiffView",
+        "type": "object"
+      },
+      "SharedFileContentView": {
+        "properties": {
+          "ambiguous": {
+            "default": false,
+            "title": "Ambiguous",
+            "type": "boolean"
+          },
+          "author": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Author"
+          },
+          "content": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "deleted": {
+            "default": false,
+            "title": "Deleted",
+            "type": "boolean"
+          },
+          "is_binary": {
+            "default": false,
+            "title": "Is Binary",
+            "type": "boolean"
+          },
+          "is_symlink": {
+            "default": false,
+            "title": "Is Symlink",
+            "type": "boolean"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "size_bytes": {
+            "default": 0,
+            "title": "Size Bytes",
+            "type": "integer"
+          },
+          "symlink_target": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Symlink Target"
+          },
+          "version_num": {
+            "title": "Version Num",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "path",
+          "version_num",
+          "created_at"
+        ],
+        "title": "SharedFileContentView",
+        "type": "object"
+      },
+      "SharedFileView": {
+        "properties": {
+          "deleted": {
+            "default": false,
+            "title": "Deleted",
+            "type": "boolean"
+          },
+          "is_symlink": {
+            "default": false,
+            "title": "Is Symlink",
+            "type": "boolean"
+          },
+          "last_ambiguous": {
+            "default": false,
+            "title": "Last Ambiguous",
+            "type": "boolean"
+          },
+          "last_author": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Author"
+          },
+          "last_updated_at": {
+            "title": "Last Updated At",
+            "type": "string"
+          },
+          "latest_version": {
+            "title": "Latest Version",
+            "type": "integer"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "size_bytes": {
+            "default": 0,
+            "title": "Size Bytes",
+            "type": "integer"
+          },
+          "symlink_target": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Symlink Target"
+          },
+          "version_count": {
+            "title": "Version Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "path",
+          "version_count",
+          "latest_version",
+          "last_updated_at"
+        ],
+        "title": "SharedFileView",
+        "type": "object"
+      },
+      "SharedVersionView": {
+        "properties": {
+          "ambiguous": {
+            "default": false,
+            "title": "Ambiguous",
+            "type": "boolean"
+          },
+          "author": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Author"
+          },
+          "blob_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blob Sha256"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "event_type": {
+            "enum": [
+              "created",
+              "modified",
+              "deleted",
+              "renamed"
+            ],
+            "title": "Event Type",
+            "type": "string"
+          },
+          "is_symlink": {
+            "default": false,
+            "title": "Is Symlink",
+            "type": "boolean"
+          },
+          "old_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Old Path"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "size_bytes": {
+            "default": 0,
+            "title": "Size Bytes",
+            "type": "integer"
+          },
+          "summary": {
+            "default": "",
+            "title": "Summary",
+            "type": "string"
+          },
+          "symlink_target": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Symlink Target"
+          },
+          "version_num": {
+            "title": "Version Num",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seq",
+          "path",
+          "version_num",
+          "event_type",
+          "created_at"
+        ],
+        "title": "SharedVersionView",
+        "type": "object"
+      },
+      "SpendTotals": {
+        "properties": {
+          "cache_write_tokens": {
+            "default": 0,
+            "title": "Cache Write Tokens",
+            "type": "integer"
+          },
+          "cached_input_tokens": {
+            "default": 0,
+            "title": "Cached Input Tokens",
+            "type": "integer"
+          },
+          "cost_known": {
+            "default": true,
+            "title": "Cost Known",
+            "type": "boolean"
+          },
+          "cost_usd": {
+            "default": 0.0,
+            "title": "Cost Usd",
+            "type": "number"
+          },
+          "input_tokens": {
+            "default": 0,
+            "title": "Input Tokens",
+            "type": "integer"
+          },
+          "output_tokens": {
+            "default": 0,
+            "title": "Output Tokens",
+            "type": "integer"
+          },
+          "reasoning_tokens": {
+            "default": 0,
+            "title": "Reasoning Tokens",
+            "type": "integer"
+          }
+        },
+        "title": "SpendTotals",
+        "type": "object"
+      },
+      "StatusLineResponse": {
+        "properties": {
+          "board_segment": {
+            "title": "Board Segment",
+            "type": "string"
+          },
+          "last_seen_board_post_id": {
+            "title": "Last Seen Board Post Id",
+            "type": "integer"
+          },
+          "last_status_shared_seq": {
+            "title": "Last Status Shared Seq",
+            "type": "integer"
+          },
+          "shared_segment": {
+            "title": "Shared Segment",
+            "type": "string"
+          }
+        },
+        "required": [
+          "board_segment",
+          "shared_segment",
+          "last_seen_board_post_id",
+          "last_status_shared_seq"
+        ],
+        "title": "StatusLineResponse",
+        "type": "object"
+      },
+      "TurnEndRequest": {
+        "properties": {
+          "last_seen_post_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Seen Post Id"
+          },
+          "reply_text": {
+            "default": "",
+            "title": "Reply Text",
+            "type": "string"
+          }
+        },
+        "title": "TurnEndRequest",
+        "type": "object"
+      },
+      "TurnEndResponse": {
+        "properties": {
+          "action": {
+            "enum": [
+              "idle",
+              "continue",
+              "paused"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "wake": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WakePayload"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "title": "TurnEndResponse",
+        "type": "object"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
+      },
+      "WakePayload": {
+        "properties": {
+          "direct_messages": {
+            "items": {
+              "$ref": "#/components/schemas/DirectMessageView"
+            },
+            "title": "Direct Messages",
+            "type": "array"
+          },
+          "nudge_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nudge Text"
+          },
+          "other_unread_count": {
+            "default": 0,
+            "title": "Other Unread Count",
+            "type": "integer"
+          },
+          "posts": {
+            "items": {
+              "$ref": "#/components/schemas/PostView"
+            },
+            "title": "Posts",
+            "type": "array"
+          },
+          "reason": {
+            "enum": [
+              "mention",
+              "user_post",
+              "dm",
+              "system_failure",
+              "stall_nudge"
+            ],
+            "title": "Reason",
+            "type": "string"
+          },
+          "wake_seq": {
+            "title": "Wake Seq",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "wake_seq",
+          "reason"
+        ],
+        "title": "WakePayload",
+        "type": "object"
+      },
+      "_AgentFailedRequest": {
+        "properties": {
+          "container_alive": {
+            "default": true,
+            "title": "Container Alive",
+            "type": "boolean"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "_AgentFailedRequest",
+        "type": "object"
+      },
+      "_AgentPostRequest": {
+        "properties": {
+          "body": {
+            "title": "Body",
+            "type": "string"
+          }
+        },
+        "required": [
+          "body"
+        ],
+        "title": "_AgentPostRequest",
+        "type": "object"
+      },
+      "_BodyRequest": {
+        "properties": {
+          "body": {
+            "title": "Body",
+            "type": "string"
+          }
+        },
+        "required": [
+          "body"
+        ],
+        "title": "_BodyRequest",
+        "type": "object"
+      },
+      "_ExchangeRequest": {
+        "properties": {
+          "nonce": {
+            "title": "Nonce",
+            "type": "string"
+          }
+        },
+        "required": [
+          "nonce"
+        ],
+        "title": "_ExchangeRequest",
+        "type": "object"
+      },
+      "_WakeAckRequest": {
+        "properties": {
+          "wake_seq": {
+            "title": "Wake Seq",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "wake_seq"
+        ],
+        "title": "_WakeAckRequest",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "title": "board-harness",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/agent/board/post": {
+      "post": {
+        "operationId": "post_board_agent_board_post_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/_AgentPostRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post Board",
+        "tags": [
+          "agent"
+        ]
+      }
+    },
+    "/agent/board/read": {
+      "get": {
+        "operationId": "read_board_agent_board_read_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "start",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start"
+            }
+          },
+          {
+            "in": "query",
+            "name": "end",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PostView"
+                  },
+                  "title": "Response Read Board Agent Board Read Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read Board",
+        "tags": [
+          "agent"
+        ]
+      }
+    },
+    "/agent/events": {
+      "post": {
+        "operationId": "post_events_agent_events_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "title": "Payload",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "title": "Response Post Events Agent Events Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post Events",
+        "tags": [
+          "agent"
+        ]
+      }
+    },
+    "/agent/failed": {
+      "post": {
+        "operationId": "report_failed_agent_failed_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/_AgentFailedRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "title": "Response Report Failed Agent Failed Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Report Failed",
+        "tags": [
+          "agent"
+        ]
+      }
+    },
+    "/agent/heartbeat": {
+      "post": {
+        "operationId": "heartbeat_agent_heartbeat_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HeartbeatRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "title": "Response Heartbeat Agent Heartbeat Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Heartbeat",
+        "tags": [
+          "agent"
+        ]
+      }
+    },
+    "/agent/poll": {
+      "get": {
+        "operationId": "poll_agent_poll_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentPollResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Poll",
+        "tags": [
+          "agent"
+        ]
+      }
+    },
+    "/agent/shared/cmd-end": {
+      "post": {
+        "operationId": "cmd_end_agent_shared_cmd_end_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommandEndRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "integer"
+                  },
+                  "title": "Response Cmd End Agent Shared Cmd End Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cmd End",
+        "tags": [
+          "agent"
+        ]
+      }
+    },
+    "/agent/shared/cmd-start": {
+      "post": {
+        "operationId": "cmd_start_agent_shared_cmd_start_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommandStartRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "integer"
+                  },
+                  "title": "Response Cmd Start Agent Shared Cmd Start Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cmd Start",
+        "tags": [
+          "agent"
+        ]
+      }
+    },
+    "/agent/status-line": {
+      "get": {
+        "operationId": "status_line_agent_status_line_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusLineResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Status Line",
+        "tags": [
+          "agent"
+        ]
+      }
+    },
+    "/agent/turn-end": {
+      "post": {
+        "operationId": "turn_end_agent_turn_end_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TurnEndRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TurnEndResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Turn End",
+        "tags": [
+          "agent"
+        ]
+      }
+    },
+    "/agent/wake-ack": {
+      "post": {
+        "operationId": "wake_ack_agent_wake_ack_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/_WakeAckRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Wake Ack",
+        "tags": [
+          "agent"
+        ]
+      }
+    },
+    "/api/agents/{name}/commands/{cmd_id}/output": {
+      "get": {
+        "operationId": "get_command_output_api_agents__name__commands__cmd_id__output_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "cmd_id",
+            "required": true,
+            "schema": {
+              "title": "Cmd Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Get Command Output Api Agents  Name  Commands  Cmd Id  Output Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Command Output",
+        "tags": [
+          "user"
+        ]
+      }
+    },
+    "/api/agents/{name}/interrupt": {
+      "post": {
+        "operationId": "interrupt_agent_api_agents__name__interrupt_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Interrupt Agent",
+        "tags": [
+          "user"
+        ]
+      }
+    },
+    "/api/agents/{name}/messages": {
+      "post": {
+        "operationId": "send_agent_message_api_agents__name__messages_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/_BodyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DirectMessageView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Send Agent Message",
+        "tags": [
+          "user"
+        ]
+      }
+    },
+    "/api/agents/{name}/pause": {
+      "post": {
+        "operationId": "pause_agent_api_agents__name__pause_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Pause Agent",
+        "tags": [
+          "user"
+        ]
+      }
+    },
+    "/api/agents/{name}/restart": {
+      "post": {
+        "operationId": "restart_agent_api_agents__name__restart_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Restart Agent",
+        "tags": [
+          "user"
+        ]
+      }
+    },
+    "/api/agents/{name}/transcript": {
+      "get": {
+        "operationId": "get_agent_transcript_api_agents__name__transcript_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AgentStepView"
+                  },
+                  "title": "Response Get Agent Transcript Api Agents  Name  Transcript Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Agent Transcript",
+        "tags": [
+          "user"
+        ]
+      }
+    },
+    "/api/agents/{name}/unpause": {
+      "post": {
+        "operationId": "unpause_agent_api_agents__name__unpause_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Unpause Agent",
+        "tags": [
+          "user"
+        ]
+      }
+    },
+    "/api/auth/exchange": {
+      "post": {
+        "operationId": "auth_exchange_api_auth_exchange_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/_ExchangeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "title": "Response Auth Exchange Api Auth Exchange Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Auth Exchange",
+        "tags": [
+          "user"
+        ]
+      }
+    },
+    "/api/auth/nonce": {
+      "post": {
+        "operationId": "auth_mint_nonce_api_auth_nonce_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Auth Mint Nonce Api Auth Nonce Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Auth Mint Nonce",
+        "tags": [
+          "user"
+        ]
+      }
+    },
+    "/api/events": {
+      "get": {
+        "operationId": "get_events_api_events_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Events",
+        "tags": [
+          "user"
+        ]
+      }
+    },
+    "/api/health": {
+      "get": {
+        "operationId": "health_api_health_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "title": "Response Health Api Health Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Health",
+        "tags": [
+          "user"
+        ]
+      }
+    },
+    "/api/posts": {
+      "get": {
+        "operationId": "list_posts_api_posts_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Search"
+            }
+          },
+          {
+            "in": "query",
+            "name": "author",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Author"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PostView"
+                  },
+                  "title": "Response List Posts Api Posts Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Posts",
+        "tags": [
+          "user"
+        ]
+      },
+      "post": {
+        "operationId": "create_post_api_posts_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/_BodyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Post",
+        "tags": [
+          "user"
+        ]
+      }
+    },
+    "/api/session/pause": {
+      "post": {
+        "operationId": "pause_session_api_session_pause_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionSnapshot"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Pause Session",
+        "tags": [
+          "user"
+        ]
+      }
+    },
+    "/api/session/stop": {
+      "post": {
+        "operationId": "stop_session_api_session_stop_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "title": "Response Stop Session Api Session Stop Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Stop Session",
+        "tags": [
+          "user"
+        ]
+      }
+    },
+    "/api/session/unpause": {
+      "post": {
+        "operationId": "unpause_session_api_session_unpause_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionSnapshot"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Unpause Session",
+        "tags": [
+          "user"
+        ]
+      }
+    },
+    "/api/shared/diff": {
+      "get": {
+        "operationId": "get_shared_diff_api_shared_diff_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "title": "Path",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from_version",
+            "required": true,
+            "schema": {
+              "title": "From Version",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to_version",
+            "required": true,
+            "schema": {
+              "title": "To Version",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedDiffView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Shared Diff",
+        "tags": [
+          "user"
+        ]
+      }
+    },
+    "/api/shared/file": {
+      "get": {
+        "operationId": "get_shared_file_api_shared_file_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "title": "Path",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Version"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedFileContentView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Shared File",
+        "tags": [
+          "user"
+        ]
+      }
+    },
+    "/api/shared/files": {
+      "get": {
+        "operationId": "list_shared_files_api_shared_files_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SharedFileView"
+                  },
+                  "title": "Response List Shared Files Api Shared Files Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Shared Files",
+        "tags": [
+          "user"
+        ]
+      }
+    },
+    "/api/shared/history": {
+      "get": {
+        "operationId": "get_shared_history_api_shared_history_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "title": "Path",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SharedVersionView"
+                  },
+                  "title": "Response Get Shared History Api Shared History Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Shared History",
+        "tags": [
+          "user"
+        ]
+      }
+    },
+    "/api/snapshot": {
+      "get": {
+        "operationId": "get_snapshot_api_snapshot_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionSnapshot"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Snapshot",
+        "tags": [
+          "user"
+        ]
+      }
+    }
+  }
+}
