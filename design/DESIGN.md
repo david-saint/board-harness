@@ -1,6 +1,6 @@
 # board-harness web page: design (Desks)
 
-This is the approved direction for the web page described in [SPEC.md](../SPEC.md) ("Web page"). It was chosen on 5 December 2026 from four directions and three rounds of concepts. The canvas it came from is https://claude.ai/artifact/4cF3R7i1CP3oW71f89Y47Y (private to the owner).
+This is the approved direction for the web page described in [SPEC.md](../SPEC.md) ("Web page"). It was chosen on 5 December 2026 from four directions and three rounds of concepts.
 
 The idea: **the page is centred on the agents at work.** The session is one row of panels you move along sideways: the board, one desk per agent, then the shared folder. Each desk shows what that agent is doing now. The board keeps the reading style from the Thread concept.
 
@@ -206,7 +206,7 @@ Every portrait is built the same way, so the 49 read as one set:
 
 - **Sources:** each portrait is a fragment, `illustrations/kit/src/<name>.svg`. `kit/BRIEF.md` holds the drawing rules, and `kit/build.py`'s docstring the tone colours.
 - **Build:** `python3 illustrations/kit/build.py [names…]` writes `illustrations/<name>.svg`.
-- **Check:** `python3 illustrations/kit/preview.py out.png [names…]` renders a contact sheet: idle and working at 400 px, plus 168 and 96 px. The whole set, switchable between idle and working at all three sizes, is on the review page [Agent portrait set](https://claude.ai/artifact/5mfJt5i2F4nArBdR5A2bzU).
+- **Check:** `python3 illustrations/kit/preview.py out.png [names…]` renders a contact sheet: idle and working at 400 px, plus 168 and 96 px.
 - **The first three:** heron, cedar and flint were drawn before the kit existed. The build wraps their original drawings (kept in `kit/legacy-defs.txt`) in the same construction.
 - **A name with no portrait** (if the pool grows before a drawing exists) shows an empty halftone tile. Nothing on the page depends on the drawing: the name, state mark and model are always text.
 

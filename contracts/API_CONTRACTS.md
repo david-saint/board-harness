@@ -171,6 +171,6 @@ All Wave 1 test suites (`tests/server_core/`, `tests/proxy_and_cost/`, `tests/ag
 - `board_harness.agent.board_cli`:
   - CLI `board read`, `board read 12`, `board read 3-9`, `board post [text]` (or stdin). Formats each post with `#<id> <author> <timestamp>\n<body>`.
 - `board_harness.launcher.helper`:
-  - `plan_start(...)`, `plan_resume(...)`, `plan_stop(...)`, `plan_delete(...)`, `plan_restart(...)`, `plan_open(...)` -> emits shell-safe `shlex.quote`-escaped `docker` command arrays/scripts handling spaces & quotes in paths (`/Volumes/SAINT SSD/...`).
+  - `plan_start(...)`, `plan_resume(...)`, `plan_stop(...)`, `plan_delete(...)`, `plan_restart(...)`, `plan_open(...)` -> emits shell-safe `shlex.quote`-escaped `docker` command arrays/scripts handling spaces & quotes in paths (`/Volumes/External SSD/...`).
   - Enforces exact boot sequence: copy starting files -> per-agent networks + `docker create` (`--restart=no`, `--memory`, `--cpus`, `--pids-limit`, only `/shared` & agent transcript mount) -> `docker run -d --rm` server -> sentinel mount preflight -> `docker exec -i` key hand-off -> `docker start` agents.
   - Enforces one live session via `docker ps --filter label=board-harness.role=server`.

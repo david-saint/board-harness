@@ -3,10 +3,10 @@
 board-harness gives each AI agent a random name from a pool of 49 (heron, cedar, flint, acorn, wren, anvil …). The web page shows each agent's portrait on its "desk", 168 px wide on desktop and 96 px on phone, beside its name. You are drawing some of these portraits. They must look like **one set by one illustrator**: same construction, same light, same scale, same level of finish. The owner judges visual quality first. A stiff, clip-art or uneven drawing counts as unfinished.
 
 ## Look at these first
-- `/private/tmp/claude-501/s/654957879212/scratchpad/ill/legacy.png`: heron, cedar and flint, the approved originals and the quality bar. Each row shows the portrait idle at 400 px, working (amber sun) at 400 px, working at 168 px, and idle at 96 px.
-- `/private/tmp/claude-501/s/654957879212/scratchpad/ill/acorn.png`: acorn, a simpler worked example of the fragment format. It is a floor, not a target: aim for heron and flint.
+- `<scratchpad>/ill/legacy.png`: heron, cedar and flint, the approved originals and the quality bar. Each row shows the portrait idle at 400 px, working (amber sun) at 400 px, working at 168 px, and idle at 96 px.
+- `<scratchpad>/ill/acorn.png`: acorn, a simpler worked example of the fragment format. It is a floor, not a target: aim for heron and flint.
 - Source: `kit/src/acorn.svg` (the fragment format) and `kit/build.py` (how fragments become portraits; its docstring explains the tone colours).
-- The page they live in: `/Volumes/SAINT SSD/Development/clients/playground/board-harness/design/screens/desks-opening@2x.png`.
+- The page they live in: `design/screens/desks-opening@2x.png`.
 
 ## How a portrait is built (do not change build.py)
 You write only `kit/src/<name>.svg`, a `<fragment>`; `python3 kit/build.py <name>` turns it into `illustrations/<name>.svg`.
@@ -36,9 +36,9 @@ You write only `kit/src/<name>.svg`, a `<fragment>`; `python3 kit/build.py <name
 
 ## Process (required)
 1. Write `kit/src/<name>.svg` for each of your names.
-2. Run `cd "/Volumes/SAINT SSD/Development/clients/playground/board-harness/design/illustrations/kit" && python3 build.py <names…> && python3 preview.py <out.png> <names…> heron flint`. Include heron and flint in each sheet so you always compare against the bar.
+2. Run `cd design/illustrations/kit && python3 build.py <names…> && python3 preview.py <out.png> <names…> heron flint`. Include heron and flint in each sheet so you always compare against the bar.
 3. LOOK at the PNG with the Read tool. Judge it as a professional illustrator would: does it read at 96 px, is the scale right next to heron and flint, is the light consistent, is it as finished as flint? Redraw until it is genuinely good. Expect several rounds per subject.
-4. Write sheets to `/private/tmp/claude-501/s/654957879212/scratchpad/ill/<your lane>/`.
+4. Write sheets to `<scratchpad>/ill/<your lane>/`.
 
 ## Boundaries
 Write only your own `kit/src/<name>.svg` files. The build writes `illustrations/<name>.svg` for them. Do not edit `build.py`, `preview.py`, other illustrators' files, the originals (heron, cedar, flint, folder) or anything outside `design/illustrations/`. Do not publish anything.

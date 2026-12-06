@@ -1,7 +1,7 @@
 """Single-writer SQLite persistence with DELETE journal mode and EXCLUSIVE locking.
 
 Avoids WAL (-shm shared-memory) hazards on Docker Desktop VirtioFS bind mounts (including
-external drives such as `/Volumes/SAINT SSD`).
+external drives such as `/Volumes/External SSD`).
 """
 from __future__ import annotations
 

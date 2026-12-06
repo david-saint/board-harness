@@ -563,7 +563,7 @@ def fake(tmp_path: Path) -> FakeDocker:
 
 
 def session_path(tmp_path: Path, name: str = AWKWARD_NAME) -> Path:
-    return tmp_path / "SAINT SSD" / name
+    return tmp_path / "External SSD" / name
 
 
 def start_kwargs(tmp_path: Path, **overrides: Any) -> dict[str, Any]:
@@ -819,10 +819,10 @@ class TestRefusals:
 
 
 class TestQuotingAndPaths:
-    LITERAL = "/Volumes/SAINT SSD/my 'session' 1/problem.md"
+    LITERAL = "/Volumes/External SSD/my 'session' 1/problem.md"
 
     def test_literal_example_path_is_shell_quoted_so_no_space_splits_a_token(self) -> None:
-        session = Path("/Volumes/SAINT SSD/my 'session' 1")
+        session = Path("/Volumes/External SSD/my 'session' 1")
         plan = plan_start(
             session_dir=session,
             session_id=SESSION_ID,
@@ -832,7 +832,7 @@ class TestQuotingAndPaths:
             rng=random.Random(1),
         )
         fragments = {f for f in str(session).split() if f}
-        touching = [c for c in plan.commands if "SAINT" in c]
+        touching = [c for c in plan.commands if "External SSD" in c]
         assert touching, "some command must mention the session folder"
         for command in touching:
             tokens = shlex.split(command)
@@ -1320,7 +1320,7 @@ class TestKeyHandoff:
 
     def test_keys_are_never_written_to_disk(self, default_boot: Booted) -> None:
         booted = default_boot
-        for root in (booted.session_dir, booted.fake.home, booted.root / "SAINT SSD"):
+        for root in (booted.session_dir, booted.fake.home, booted.root / "External SSD"):
             for path in root.rglob("*"):
                 if path.is_file():
                     data = path.read_bytes()
@@ -2243,7 +2243,7 @@ class TestLiveSqliteOnBindMounts:
         assert "from the mac" in reread.stdout and "from the container" in reread.stdout
 
     def test_the_folder_name_with_spaces_and_a_quote_works_as_a_bind_source(self, docker_ready: None, tmp_path: Path) -> None:
-        folder = tmp_path / "SAINT SSD" / AWKWARD_NAME
+        folder = tmp_path / "External SSD" / AWKWARD_NAME
         folder.mkdir(parents=True)
         out = docker_cli("run", "--rm", "--pull=never", "-v", f"{folder}:/work", BASE_IMAGE, "sh", "-c", "echo hi > /work/proof")
         assert out.returncode == 0, out.stderr

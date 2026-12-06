@@ -92,7 +92,7 @@ The server image compiles the React + TypeScript + Vite web UI inside the build 
 
 ### 2. Export provider API keys
 
-Make sure the keys for the models you plan to run are exported in your shell environment (for example via `~/.zsh_secrets`):
+Make sure the keys for the models you plan to run are exported in your shell environment (for example via your shell profile):
 
 ```sh
 export ANTHROPIC_API_KEY="..."
