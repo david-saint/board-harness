@@ -31,7 +31,7 @@ RUN ln -sf /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
 
 WORKDIR /app
 
-COPY pyproject.toml ./
+COPY pyproject.toml README.md LICENSE ./
 COPY contracts/ ./contracts/
 COPY src/ ./src/
 

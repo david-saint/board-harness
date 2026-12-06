@@ -1005,3 +1005,306 @@ class TestGetDiff:
         for args in (("nope.md", 1, 2), ("notes.md", 1, 99), ("notes.md", 0, 1), ("../secret.txt", 1, 2), ("/etc/passwd", 1, 2)):
             with pytest.raises((LookupError, ValueError, FileNotFoundError)):
                 h.shared.get_diff(*args)
+
+
+# --------------------------------------------------------------------------------------------------
+# Poller stat-signature caching, monotonic settling, and DB lock decoupling
+# --------------------------------------------------------------------------------------------------
+class TestPollerStatCacheAndLocking:
+    @staticmethod
+    def _make_service(
+        h: Harness, clock: list[float]
+    ) -> SharedFolderService:
+        return SharedFolderService(
+            h.db,
+            h.shared_root,
+            h.store_dir,
+            monotonic=lambda: clock[0],
+        )
+
+    @staticmethod
+    def _count_reads(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+        import board_harness.server.shared.attribution as attr_mod
+
+        reads: list[str] = []
+        orig = attr_mod.safe_read_bytes
+
+        def wrapped(shared_root: Path, rel_path: str, max_bytes: int) -> bytes | None:
+            reads.append(rel_path)
+            return orig(shared_root, rel_path, max_bytes)
+
+        monkeypatch.setattr(attr_mod, "safe_read_bytes", wrapped)
+        return reads
+
+    def test_unchanged_files_are_not_read_once_settled(
+        self, h: Harness, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from board_harness.server.shared.attribution import SETTLE_S
+
+        clock = [100.0]
+        svc = self._make_service(h, clock)
+        reads = self._count_reads(monkeypatch)
+
+        put_file(h.shared_root, "a.txt", "alpha")
+        put_file(h.shared_root, "sub/b.txt", "beta")
+
+        ev1 = svc.poll_out_of_command()
+        assert {v.path for v in ev1} == {"a.txt", "sub/b.txt"}
+        assert sorted(reads) == ["a.txt", "sub/b.txt"]
+
+        # Advance past SETTLE_S: this pass hashes once more and settles both entries.
+        reads.clear()
+        clock[0] += SETTLE_S + 0.1
+        assert svc.poll_out_of_command() == []
+        assert sorted(reads) == ["a.txt", "sub/b.txt"]
+
+        # Settled pass: zero reads, zero events.
+        reads.clear()
+        clock[0] += 1.0
+        assert svc.poll_out_of_command() == []
+        assert reads == []
+
+    def test_inside_settle_window_files_are_still_read(
+        self, h: Harness, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        clock = [100.0]
+        svc = self._make_service(h, clock)
+        reads = self._count_reads(monkeypatch)
+
+        put_file(h.shared_root, "a.txt", "alpha")
+        put_file(h.shared_root, "b.txt", "beta")
+
+        assert len(svc.poll_out_of_command()) == 2
+        reads.clear()
+
+        # Without advancing the clock past SETTLE_S, every file is still hashed.
+        assert svc.poll_out_of_command() == []
+        assert sorted(reads) == ["a.txt", "b.txt"]
+
+    def test_same_size_rewrite_with_restored_mtime_is_detected(
+        self, h: Harness, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from board_harness.server.shared.attribution import SETTLE_S
+
+        clock = [100.0]
+        svc = self._make_service(h, clock)
+        reads = self._count_reads(monkeypatch)
+
+        target = put_file(h.shared_root, "data.txt", "AAAA1111")
+        st_before = os.lstat(target)
+
+        assert len(svc.poll_out_of_command()) == 1
+        clock[0] += SETTLE_S + 0.1
+        assert svc.poll_out_of_command() == []
+        reads.clear()
+        assert svc.poll_out_of_command() == []
+        assert reads == []
+
+        # Same-size rewrite with original mtime restored (ctime changes on POSIX/APFS/VirtioFS).
+        target.write_bytes(b"BBBB2222")
+        os.utime(target, ns=(st_before.st_atime_ns, st_before.st_mtime_ns))
+
+        events = svc.poll_out_of_command()
+        assert len(events) == 1
+        assert events[0].path == "data.txt"
+        assert events[0].event_type == "modified"
+        assert events[0].blob_sha256 == sha256_hex(b"BBBB2222")
+
+    def test_normal_edit_is_detected_after_settling(
+        self, h: Harness, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from board_harness.server.shared.attribution import SETTLE_S
+
+        clock = [100.0]
+        svc = self._make_service(h, clock)
+        reads = self._count_reads(monkeypatch)
+
+        put_file(h.shared_root, "notes.md", "v1\n")
+        assert len(svc.poll_out_of_command()) == 1
+        clock[0] += SETTLE_S + 0.1
+        assert svc.poll_out_of_command() == []
+        reads.clear()
+        assert svc.poll_out_of_command() == []
+        assert reads == []
+
+        put_file(h.shared_root, "notes.md", "v2 updated content\n")
+        events = svc.poll_out_of_command()
+        assert len(events) == 1
+        assert events[0].path == "notes.md"
+        assert events[0].event_type == "modified"
+        assert events[0].blob_sha256 == sha256_hex(b"v2 updated content\n")
+
+    def test_version_recorded_by_command_is_not_duplicated_and_settles(
+        self, h: Harness, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from board_harness.server.shared.attribution import SETTLE_S
+
+        clock = [100.0]
+        svc = self._make_service(h, clock)
+        reads = self._count_reads(monkeypatch)
+
+        put_file(h.shared_root, "plan.md", "draft 1")
+        assert len(svc.poll_out_of_command()) == 1
+        clock[0] += SETTLE_S + 0.1
+        assert svc.poll_out_of_command() == []
+        reads.clear()
+        assert svc.poll_out_of_command() == []
+        assert reads == []
+
+        # Modify via a command: recorded once with agent attribution.
+        run_shared_command(
+            svc, h.shared_root, "heron", "c1", start=1.0, end=2.0, write={"plan.md": "draft 2 from heron"}
+        )
+        reads.clear()
+
+        # Next poll sees changed stat, reads plan.md once, finds digest already recorded -> 0 events.
+        assert svc.poll_out_of_command() == []
+        assert reads == ["plan.md"]
+
+        # Advance clock past SETTLE_S: first poll hashes and settles, second poll performs 0 reads.
+        reads.clear()
+        clock[0] += SETTLE_S + 0.1
+        assert svc.poll_out_of_command() == []
+        assert reads == ["plan.md"]
+
+        reads.clear()
+        clock[0] += 1.0
+        assert svc.poll_out_of_command() == []
+        assert reads == []
+
+    def test_delete_and_recreate_is_detected(
+        self, h: Harness, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from board_harness.server.shared.attribution import SETTLE_S
+
+        clock = [100.0]
+        svc = self._make_service(h, clock)
+        reads = self._count_reads(monkeypatch)
+
+        p = put_file(h.shared_root, "ephemeral.txt", "first life")
+        assert len(svc.poll_out_of_command()) == 1
+        clock[0] += SETTLE_S + 0.1
+        assert svc.poll_out_of_command() == []
+        reads.clear()
+        assert svc.poll_out_of_command() == []
+        assert reads == []
+
+        p.unlink()
+        del_events = svc.poll_out_of_command()
+        assert len(del_events) == 1
+        assert del_events[0].event_type == "deleted"
+
+        put_file(h.shared_root, "ephemeral.txt", "second life")
+        reads.clear()
+        re_events = svc.poll_out_of_command()
+        assert len(re_events) == 1
+        assert re_events[0].event_type == "created"
+        assert re_events[0].blob_sha256 == sha256_hex(b"second life")
+        assert reads == ["ephemeral.txt"]
+
+    def test_new_service_instance_starts_cold(
+        self, h: Harness, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from board_harness.server.shared.attribution import SETTLE_S
+
+        clock = [100.0]
+        svc1 = self._make_service(h, clock)
+        reads = self._count_reads(monkeypatch)
+
+        put_file(h.shared_root, "one.txt", "1")
+        put_file(h.shared_root, "two.txt", "2")
+        assert len(svc1.poll_out_of_command()) == 2
+        clock[0] += SETTLE_S + 0.1
+        assert svc1.poll_out_of_command() == []
+        reads.clear()
+        assert svc1.poll_out_of_command() == []
+        assert reads == []
+
+        # Cold service over the same DB and folder hashes every file once and records 0 events.
+        svc2 = self._make_service(h, clock)
+        reads.clear()
+        assert svc2.poll_out_of_command() == []
+        assert sorted(reads) == ["one.txt", "two.txt"]
+
+    def test_database_is_free_during_poller_hashing(
+        self, h: Harness, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        import board_harness.server.shared.attribution as attr_mod
+
+        clock = [100.0]
+        svc = self._make_service(h, clock)
+        put_file(h.shared_root, "big.bin", b"x" * 1024)
+
+        orig = attr_mod.safe_read_bytes
+        entered = threading.Event()
+        query_ok = threading.Event()
+        errors: list[BaseException] = []
+
+        def worker() -> None:
+            try:
+                assert entered.wait(timeout=5.0)
+                row = h.db.query_one("SELECT 1 AS ok")
+                assert row is not None and int(row["ok"]) == 1
+                query_ok.set()
+            except BaseException as exc:  # pragma: no cover
+                errors.append(exc)
+                query_ok.set()
+
+        def hooked_read(shared_root: Path, rel_path: str, max_bytes: int) -> bytes | None:
+            entered.set()
+            assert query_ok.wait(timeout=2.0), "DB query blocked while poller was hashing"
+            return orig(shared_root, rel_path, max_bytes)
+
+        monkeypatch.setattr(attr_mod, "safe_read_bytes", hooked_read)
+        t = threading.Thread(target=worker)
+        t.start()
+        try:
+            events = svc.poll_out_of_command()
+        finally:
+            t.join(timeout=5.0)
+
+        assert not errors
+        assert query_ok.is_set()
+        assert len(events) == 1
+
+    def test_database_is_free_during_command_finished_hashing(
+        self, h: Harness, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        import board_harness.server.shared.attribution as attr_mod
+
+        clock = [100.0]
+        svc = self._make_service(h, clock)
+        svc.command_started("heron", "c1", 10.0)
+        put_file(h.shared_root, "cmd.bin", b"y" * 1024)
+
+        orig = attr_mod.safe_read_bytes
+        entered = threading.Event()
+        query_ok = threading.Event()
+        errors: list[BaseException] = []
+
+        def worker() -> None:
+            try:
+                assert entered.wait(timeout=5.0)
+                row = h.db.query_one("SELECT 1 AS ok")
+                assert row is not None and int(row["ok"]) == 1
+                query_ok.set()
+            except BaseException as exc:  # pragma: no cover
+                errors.append(exc)
+                query_ok.set()
+
+        def hooked_read(shared_root: Path, rel_path: str, max_bytes: int) -> bytes | None:
+            entered.set()
+            assert query_ok.wait(timeout=2.0), "DB query blocked while command_finished was hashing"
+            return orig(shared_root, rel_path, max_bytes)
+
+        monkeypatch.setattr(attr_mod, "safe_read_bytes", hooked_read)
+        t = threading.Thread(target=worker)
+        t.start()
+        try:
+            events = svc.command_finished("heron", "c1", 11.0, ["cmd.bin"], [])
+        finally:
+            t.join(timeout=5.0)
+
+        assert not errors
+        assert query_ok.is_set()
+        assert len(events) == 1 and events[0].author == "heron"

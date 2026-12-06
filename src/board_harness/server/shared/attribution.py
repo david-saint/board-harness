@@ -5,6 +5,8 @@ import difflib
 import hashlib
 import sqlite3
 import threading
+import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -27,6 +29,33 @@ from board_harness.server.shared.safety import (
     safe_walk,
 )
 from board_harness.server.shared.store import BlobStore
+
+SETTLE_S: float = 2.0
+
+_StatSignature = tuple[int, int, int, int]
+
+
+@dataclass(frozen=True)
+class _CachedHash:
+    signature: _StatSignature
+    digest: str
+    first_seen_mono: float
+    settled: bool
+
+
+@dataclass(frozen=True)
+class _PreparedEvent:
+    path: str
+    version_num: int
+    event_type: SharedEventType
+    old_path: str | None
+    blob_sha256: str | None
+    size_bytes: int
+    is_symlink: bool
+    symlink_target: str | None
+    author: str | None
+    ambiguous: bool
+    summary: str
 
 
 @dataclass
@@ -59,15 +88,18 @@ class SharedFolderService:
         store_dir: Path,
         max_file_bytes: int = 5_242_880,
         ignored_dirs: frozenset[str] = IGNORED_DIRS,
+        monotonic: Callable[[], float] = time.monotonic,
     ) -> None:
         self.db = db
         self.shared_root = Path(shared_root)
         self.store = BlobStore(store_dir)
         self.max_file_bytes = max_file_bytes
         self.ignored_dirs = frozenset(ignored_dirs)
+        self._monotonic = monotonic
         self._lock = threading.RLock()
         self._active_commands: dict[tuple[str, str], float] = {}
         self._completed_commands: list[_CompletedCommand] = []
+        self._hash_cache: dict[str, _CachedHash] = {}
 
     @staticmethod
     def _row_to_version(row: sqlite3.Row) -> SharedVersionView:
@@ -100,6 +132,34 @@ class SharedFolderService:
             "ON e.path = m.path AND e.seq = m.max_seq"
         ).fetchall()
         return {str(r["path"]): r for r in rows}
+
+    def _query_latest_rows_all(self) -> dict[str, sqlite3.Row]:
+        rows = self.db.query_all(
+            "SELECT e.* FROM shared_events e "
+            "INNER JOIN (SELECT path, MAX(seq) AS max_seq FROM shared_events GROUP BY path) m "
+            "ON e.path = m.path AND e.seq = m.max_seq"
+        )
+        return {str(r["path"]): r for r in rows}
+
+    def _query_latest_rows_for_paths(self, paths: list[str]) -> dict[str, sqlite3.Row]:
+        if not paths:
+            return {}
+        unique = list(dict.fromkeys(paths))
+        result: dict[str, sqlite3.Row] = {}
+        # Chunk to stay well within SQLite's bind parameter limit.
+        for i in range(0, len(unique), 500):
+            batch = unique[i : i + 500]
+            placeholders = ", ".join("?" for _ in batch)
+            rows = self.db.query_all(
+                f"SELECT e.* FROM shared_events e "
+                f"INNER JOIN (SELECT path, MAX(seq) AS max_seq FROM shared_events "
+                f"WHERE path IN ({placeholders}) GROUP BY path) m "
+                f"ON e.path = m.path AND e.seq = m.max_seq",
+                tuple(batch),
+            )
+            for row in rows:
+                result[str(row["path"])] = row
+        return result
 
     def _insert_event(
         self,
@@ -263,7 +323,6 @@ class SharedFolderService:
                 seen_chg.add(raw)
                 clean_changed.append(raw)
 
-            recorded: list[SharedVersionView] = []
             cmd_record = _CompletedCommand(
                 agent_name=agent_name,
                 cmd_id=cmd_id,
@@ -271,38 +330,47 @@ class SharedFolderService:
                 end_mono=end_mono,
             )
 
-            with self.db.transaction() as conn:
-                # Track deleted regular files' latest sha256 for rename detection.
-                deleted_by_sha: dict[str, list[str]] = {}
-                retroactive_seqs: set[int] = set()
+            # Phase 1: short read of latest rows for touched paths (no write transaction held).
+            latest_by_path = self._query_latest_rows_for_paths(clean_deleted + clean_changed)
 
-                for rel in clean_deleted:
-                    # Guard against files that grew beyond max_file_bytes (still exist on disk, not deleted).
-                    stat_check = safe_stat_entry(self.shared_root, rel)
-                    if (
-                        stat_check is not None
-                        and not stat_check.is_symlink
-                        and stat_check.size > self.max_file_bytes
-                    ):
-                        continue
-                    latest = self._latest_row_for_path(conn, rel)
-                    if latest is None or latest["event_type"] == "deleted":
-                        retroactive_seqs.update(
-                            self._overlapping_prior_seqs(agent_name, start_mono, end_mono, rel)
-                        )
-                        continue
-                    prior_sha = latest["blob_sha256"]
-                    if not bool(latest["is_symlink"]) and prior_sha is not None:
-                        deleted_by_sha.setdefault(str(prior_sha), []).append(rel)
+            # Phase 2: filesystem stat/read/hash/blob writes outside any DB transaction.
+            deleted_by_sha: dict[str, list[str]] = {}
+            retroactive_seqs: set[int] = set()
+            prepared: list[_PreparedEvent] = []
+            # Track effective latest version numbers if a path appears in both deleted and changed.
+            version_override: dict[str, int] = {}
+            deleted_in_cmd: set[str] = set()
 
-                    overlaps = self._overlapping_prior_seqs(agent_name, start_mono, end_mono, rel)
-                    is_ambig = has_active_overlap or bool(overlaps)
-                    retroactive_seqs.update(overlaps)
+            for rel in clean_deleted:
+                # Guard against files that grew beyond max_file_bytes (still exist on disk, not deleted).
+                stat_check = safe_stat_entry(self.shared_root, rel)
+                if (
+                    stat_check is not None
+                    and not stat_check.is_symlink
+                    and stat_check.size > self.max_file_bytes
+                ):
+                    continue
+                latest = latest_by_path.get(rel)
+                if latest is None or latest["event_type"] == "deleted":
+                    retroactive_seqs.update(
+                        self._overlapping_prior_seqs(agent_name, start_mono, end_mono, rel)
+                    )
+                    continue
+                prior_sha = latest["blob_sha256"]
+                if not bool(latest["is_symlink"]) and prior_sha is not None:
+                    deleted_by_sha.setdefault(str(prior_sha), []).append(rel)
 
-                    ver = self._insert_event(
-                        conn,
+                overlaps = self._overlapping_prior_seqs(agent_name, start_mono, end_mono, rel)
+                is_ambig = has_active_overlap or bool(overlaps)
+                retroactive_seqs.update(overlaps)
+
+                del_ver = int(latest["version_num"]) + 1
+                version_override[rel] = del_ver
+                deleted_in_cmd.add(rel)
+                prepared.append(
+                    _PreparedEvent(
                         path=rel,
-                        version_num=int(latest["version_num"]) + 1,
+                        version_num=del_ver,
                         event_type="deleted",
                         old_path=None,
                         blob_sha256=None,
@@ -313,37 +381,43 @@ class SharedFolderService:
                         ambiguous=is_ambig,
                         summary="deleted",
                     )
-                    recorded.append(ver)
-                    cmd_record.path_seqs.setdefault(rel, []).append(ver.seq)
+                )
 
-                for rel in clean_changed:
-                    entry = safe_stat_entry(self.shared_root, rel)
-                    if entry is None:
+            for rel in clean_changed:
+                entry = safe_stat_entry(self.shared_root, rel)
+                if entry is None:
+                    continue
+
+                latest = latest_by_path.get(rel)
+                is_new_or_deleted = (
+                    latest is None
+                    or latest["event_type"] == "deleted"
+                    or rel in deleted_in_cmd
+                )
+                base_ver = version_override.get(
+                    rel, int(latest["version_num"]) if latest is not None else 0
+                )
+                next_ver = base_ver + 1
+
+                if entry.is_symlink:
+                    if (
+                        latest is not None
+                        and not is_new_or_deleted
+                        and bool(latest["is_symlink"])
+                        and latest["symlink_target"] == entry.symlink_target
+                    ):
+                        retroactive_seqs.update(
+                            self._overlapping_prior_seqs(agent_name, start_mono, end_mono, rel)
+                        )
                         continue
 
-                    latest = self._latest_row_for_path(conn, rel)
-                    is_new_or_deleted = latest is None or latest["event_type"] == "deleted"
-                    next_ver = (int(latest["version_num"]) if latest is not None else 0) + 1
+                    overlaps = self._overlapping_prior_seqs(agent_name, start_mono, end_mono, rel)
+                    is_ambig = has_active_overlap or bool(overlaps)
+                    retroactive_seqs.update(overlaps)
 
-                    if entry.is_symlink:
-                        if (
-                            latest is not None
-                            and not is_new_or_deleted
-                            and bool(latest["is_symlink"])
-                            and latest["symlink_target"] == entry.symlink_target
-                        ):
-                            retroactive_seqs.update(
-                                self._overlapping_prior_seqs(agent_name, start_mono, end_mono, rel)
-                            )
-                            continue
-
-                        overlaps = self._overlapping_prior_seqs(agent_name, start_mono, end_mono, rel)
-                        is_ambig = has_active_overlap or bool(overlaps)
-                        retroactive_seqs.update(overlaps)
-
-                        ev_type: SharedEventType = "created" if is_new_or_deleted else "modified"
-                        ver = self._insert_event(
-                            conn,
+                    ev_type: SharedEventType = "created" if is_new_or_deleted else "modified"
+                    prepared.append(
+                        _PreparedEvent(
                             path=rel,
                             version_num=next_ver,
                             event_type=ev_type,
@@ -356,43 +430,42 @@ class SharedFolderService:
                             ambiguous=is_ambig,
                             summary=f"symlink -> {entry.symlink_target}",
                         )
-                        recorded.append(ver)
-                        cmd_record.path_seqs.setdefault(rel, []).append(ver.seq)
+                    )
+                else:
+                    if entry.size > self.max_file_bytes:
+                        continue
+                    data = safe_read_bytes(self.shared_root, rel, self.max_file_bytes)
+                    if data is None:
+                        continue
+                    digest = hashlib.sha256(data).hexdigest()
+                    if (
+                        latest is not None
+                        and not is_new_or_deleted
+                        and not bool(latest["is_symlink"])
+                        and latest["blob_sha256"] == digest
+                    ):
+                        retroactive_seqs.update(
+                            self._overlapping_prior_seqs(agent_name, start_mono, end_mono, rel)
+                        )
+                        continue
+
+                    self.store.put_bytes(data)
+
+                    old_path: str | None = None
+                    if is_new_or_deleted and deleted_by_sha.get(digest):
+                        old_path = deleted_by_sha[digest].pop(0)
+                        ev_type = "renamed"
+                        summary = f"renamed from {old_path}"
                     else:
-                        if entry.size > self.max_file_bytes:
-                            continue
-                        data = safe_read_bytes(self.shared_root, rel, self.max_file_bytes)
-                        if data is None:
-                            continue
-                        digest = hashlib.sha256(data).hexdigest()
-                        if (
-                            latest is not None
-                            and not is_new_or_deleted
-                            and not bool(latest["is_symlink"])
-                            and latest["blob_sha256"] == digest
-                        ):
-                            retroactive_seqs.update(
-                                self._overlapping_prior_seqs(agent_name, start_mono, end_mono, rel)
-                            )
-                            continue
+                        ev_type = "created" if is_new_or_deleted else "modified"
+                        summary = ev_type
 
-                        self.store.put_bytes(data)
+                    overlaps = self._overlapping_prior_seqs(agent_name, start_mono, end_mono, rel)
+                    is_ambig = has_active_overlap or bool(overlaps)
+                    retroactive_seqs.update(overlaps)
 
-                        old_path: str | None = None
-                        if is_new_or_deleted and deleted_by_sha.get(digest):
-                            old_path = deleted_by_sha[digest].pop(0)
-                            ev_type = "renamed"
-                            summary = f"renamed from {old_path}"
-                        else:
-                            ev_type = "created" if is_new_or_deleted else "modified"
-                            summary = ev_type
-
-                        overlaps = self._overlapping_prior_seqs(agent_name, start_mono, end_mono, rel)
-                        is_ambig = has_active_overlap or bool(overlaps)
-                        retroactive_seqs.update(overlaps)
-
-                        ver = self._insert_event(
-                            conn,
+                    prepared.append(
+                        _PreparedEvent(
                             path=rel,
                             version_num=next_ver,
                             event_type=ev_type,
@@ -405,15 +478,36 @@ class SharedFolderService:
                             ambiguous=is_ambig,
                             summary=summary,
                         )
-                        recorded.append(ver)
-                        cmd_record.path_seqs.setdefault(rel, []).append(ver.seq)
-
-                if retroactive_seqs:
-                    placeholders = ", ".join("?" for _ in retroactive_seqs)
-                    conn.execute(
-                        f"UPDATE shared_events SET ambiguous = 1 WHERE seq IN ({placeholders})",
-                        tuple(retroactive_seqs),
                     )
+
+            # Phase 3: short write transaction only when there are events or overlap updates.
+            recorded: list[SharedVersionView] = []
+            if prepared or retroactive_seqs:
+                with self.db.transaction() as conn:
+                    for ev in prepared:
+                        ver = self._insert_event(
+                            conn,
+                            path=ev.path,
+                            version_num=ev.version_num,
+                            event_type=ev.event_type,
+                            old_path=ev.old_path,
+                            blob_sha256=ev.blob_sha256,
+                            size_bytes=ev.size_bytes,
+                            is_symlink=ev.is_symlink,
+                            symlink_target=ev.symlink_target,
+                            author=ev.author,
+                            ambiguous=ev.ambiguous,
+                            summary=ev.summary,
+                        )
+                        recorded.append(ver)
+                        cmd_record.path_seqs.setdefault(ev.path, []).append(ver.seq)
+
+                    if retroactive_seqs:
+                        placeholders = ", ".join("?" for _ in retroactive_seqs)
+                        conn.execute(
+                            f"UPDATE shared_events SET ambiguous = 1 WHERE seq IN ({placeholders})",
+                            tuple(retroactive_seqs),
+                        )
 
             if cmd_record.path_seqs:
                 self._completed_commands.append(cmd_record)
@@ -426,25 +520,39 @@ class SharedFolderService:
             if self._active_commands:
                 return []
 
+            now_mono = float(self._monotonic())
             walk = safe_walk(self.shared_root, self.max_file_bytes, self.ignored_dirs)
-            recorded: list[SharedVersionView] = []
 
-            with self.db.transaction() as conn:
-                latest_all = self._latest_rows_all(conn)
+            # Phase 1: short read of latest rows (no write transaction held).
+            latest_all = self._query_latest_rows_all()
 
-                # Deletions: previously live paths no longer present on disk
-                for path in sorted(latest_all):
-                    latest = latest_all[path]
-                    if latest["event_type"] == "deleted":
-                        continue
-                    if path in walk:
-                        continue
-                    # Check whether file truly vanished (vs grew beyond max_file_bytes)
-                    stat_check = safe_stat_entry(self.shared_root, path)
-                    if stat_check is not None and not stat_check.is_symlink and stat_check.size > self.max_file_bytes:
-                        continue
-                    ver = self._insert_event(
-                        conn,
+            # Housekeeping: drop cache entries for vanished paths or paths that became symlinks.
+            stale_cache_keys = [
+                p for p in self._hash_cache if p not in walk or walk[p].is_symlink
+            ]
+            for p in stale_cache_keys:
+                del self._hash_cache[p]
+
+            # Phase 2: decide deletions, apply stat-signature skip rule, read/hash/store outside DB lock.
+            prepared: list[_PreparedEvent] = []
+
+            # Deletions: previously live paths no longer present on disk
+            for path in sorted(latest_all):
+                latest = latest_all[path]
+                if latest["event_type"] == "deleted":
+                    continue
+                if path in walk:
+                    continue
+                # Check whether file truly vanished (vs grew beyond max_file_bytes)
+                stat_check = safe_stat_entry(self.shared_root, path)
+                if (
+                    stat_check is not None
+                    and not stat_check.is_symlink
+                    and stat_check.size > self.max_file_bytes
+                ):
+                    continue
+                prepared.append(
+                    _PreparedEvent(
                         path=path,
                         version_num=int(latest["version_num"]) + 1,
                         event_type="deleted",
@@ -457,26 +565,26 @@ class SharedFolderService:
                         ambiguous=False,
                         summary="deleted",
                     )
-                    recorded.append(ver)
+                )
 
-                # Creations / modifications
-                for path in sorted(walk):
-                    entry = walk[path]
-                    prev = latest_all.get(path)
-                    is_new_or_deleted = prev is None or prev["event_type"] == "deleted"
-                    next_ver = (int(prev["version_num"]) if prev is not None else 0) + 1
+            # Creations / modifications
+            for path in sorted(walk):
+                entry = walk[path]
+                prev = latest_all.get(path)
+                is_new_or_deleted = prev is None or prev["event_type"] == "deleted"
+                next_ver = (int(prev["version_num"]) if prev is not None else 0) + 1
 
-                    if entry.is_symlink:
-                        if (
-                            prev is not None
-                            and not is_new_or_deleted
-                            and bool(prev["is_symlink"])
-                            and prev["symlink_target"] == entry.symlink_target
-                        ):
-                            continue
-                        ev_type: SharedEventType = "created" if is_new_or_deleted else "modified"
-                        ver = self._insert_event(
-                            conn,
+                if entry.is_symlink:
+                    if (
+                        prev is not None
+                        and not is_new_or_deleted
+                        and bool(prev["is_symlink"])
+                        and prev["symlink_target"] == entry.symlink_target
+                    ):
+                        continue
+                    ev_type: SharedEventType = "created" if is_new_or_deleted else "modified"
+                    prepared.append(
+                        _PreparedEvent(
                             path=path,
                             version_num=next_ver,
                             event_type=ev_type,
@@ -489,23 +597,57 @@ class SharedFolderService:
                             ambiguous=False,
                             summary=f"symlink -> {entry.symlink_target}",
                         )
-                        recorded.append(ver)
+                    )
+                else:
+                    sig: _StatSignature = (
+                        entry.size,
+                        entry.mtime_ns,
+                        entry.ctime_ns,
+                        entry.ino,
+                    )
+                    cached = self._hash_cache.get(path)
+                    if (
+                        cached is not None
+                        and cached.signature == sig
+                        and cached.settled
+                        and prev is not None
+                        and not is_new_or_deleted
+                        and not bool(prev["is_symlink"])
+                        and prev["blob_sha256"] == cached.digest
+                    ):
+                        continue
+
+                    data = safe_read_bytes(self.shared_root, path, self.max_file_bytes)
+                    if data is None:
+                        self._hash_cache.pop(path, None)
+                        continue
+                    digest = hashlib.sha256(data).hexdigest()
+
+                    # Store pre-read signature from the walk (never re-stat after reading).
+                    if cached is not None and cached.signature == sig:
+                        first_seen = cached.first_seen_mono
+                        settled = (now_mono - first_seen) >= SETTLE_S
                     else:
-                        data = safe_read_bytes(self.shared_root, path, self.max_file_bytes)
-                        if data is None:
-                            continue
-                        digest = hashlib.sha256(data).hexdigest()
-                        if (
-                            prev is not None
-                            and not is_new_or_deleted
-                            and not bool(prev["is_symlink"])
-                            and prev["blob_sha256"] == digest
-                        ):
-                            continue
-                        self.store.put_bytes(data)
-                        ev_type = "created" if is_new_or_deleted else "modified"
-                        ver = self._insert_event(
-                            conn,
+                        first_seen = now_mono
+                        settled = False
+                    self._hash_cache[path] = _CachedHash(
+                        signature=sig,
+                        digest=digest,
+                        first_seen_mono=first_seen,
+                        settled=settled,
+                    )
+
+                    if (
+                        prev is not None
+                        and not is_new_or_deleted
+                        and not bool(prev["is_symlink"])
+                        and prev["blob_sha256"] == digest
+                    ):
+                        continue
+                    self.store.put_bytes(data)
+                    ev_type = "created" if is_new_or_deleted else "modified"
+                    prepared.append(
+                        _PreparedEvent(
                             path=path,
                             version_num=next_ver,
                             event_type=ev_type,
@@ -518,7 +660,31 @@ class SharedFolderService:
                             ambiguous=False,
                             summary=ev_type,
                         )
-                        recorded.append(ver)
+                    )
+
+            # Phase 3: short write transaction only when there are events to persist.
+            if not prepared:
+                return []
+
+            recorded: list[SharedVersionView] = []
+            with self.db.transaction() as conn:
+                for ev in prepared:
+                    recorded.append(
+                        self._insert_event(
+                            conn,
+                            path=ev.path,
+                            version_num=ev.version_num,
+                            event_type=ev.event_type,
+                            old_path=ev.old_path,
+                            blob_sha256=ev.blob_sha256,
+                            size_bytes=ev.size_bytes,
+                            is_symlink=ev.is_symlink,
+                            symlink_target=ev.symlink_target,
+                            author=ev.author,
+                            ambiguous=ev.ambiguous,
+                            summary=ev.summary,
+                        )
+                    )
 
             return recorded
 

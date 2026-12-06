@@ -9,5 +9,6 @@ __pycache__/
 web/node_modules/
 web/dist/
 design/
+docs/
 tests/
 .DS_Store

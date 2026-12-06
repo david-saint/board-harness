@@ -21,6 +21,8 @@ class FileStatEntry:
     mtime_ns: int
     is_symlink: bool
     symlink_target: str | None
+    ctime_ns: int = 0
+    ino: int = 0
 
 
 def normalize_rel_path(rel_path: str) -> list[str] | None:
@@ -91,6 +93,8 @@ def safe_stat_entry(shared_root: Path, rel_path: str) -> FileStatEntry | None:
                 mtime_ns=lst.st_mtime_ns,
                 is_symlink=True,
                 symlink_target=target,
+                ctime_ns=lst.st_ctime_ns,
+                ino=lst.st_ino,
             )
         if stat.S_ISREG(lst.st_mode):
             return FileStatEntry(
@@ -98,6 +102,8 @@ def safe_stat_entry(shared_root: Path, rel_path: str) -> FileStatEntry | None:
                 mtime_ns=lst.st_mtime_ns,
                 is_symlink=False,
                 symlink_target=None,
+                ctime_ns=lst.st_ctime_ns,
+                ino=lst.st_ino,
             )
         return None
     except OSError:
@@ -187,6 +193,8 @@ def safe_walk(
                     mtime_ns=lst.st_mtime_ns,
                     is_symlink=True,
                     symlink_target=target,
+                    ctime_ns=lst.st_ctime_ns,
+                    ino=lst.st_ino,
                 )
             elif stat.S_ISDIR(lst.st_mode):
                 if name in ignored_dirs:
@@ -205,6 +213,8 @@ def safe_walk(
                     mtime_ns=lst.st_mtime_ns,
                     is_symlink=False,
                     symlink_target=None,
+                    ctime_ns=lst.st_ctime_ns,
+                    ino=lst.st_ino,
                 )
             # FIFOs, sockets, and block/char devices are skipped safely.
 
