@@ -10,11 +10,14 @@ Covers:
 - Slim `agent_state` SSE payloads and in-place `command_output` updates
 - Session-paused DM rejection (`SessionPausedError`) and stop/cancel failure-report guards
 - Output-path validation, agent event filtering, and heartbeat/restart lifecycle invariants
+- Lock order between the engine and the shared-folder service (no deadlock with the poller or command-end)
 """
 from __future__ import annotations
 
 import hashlib
 import json
+import threading
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -800,3 +803,125 @@ class TestSessionPauseAndLifecycleGuards:
             assert len(steps) == 1 and steps[0].output_preview == "ok"
         finally:
             db.close()
+
+
+# --------------------------------------------------------------------------------------------------
+# Lock order: shared-folder lock first, database second
+# --------------------------------------------------------------------------------------------------
+def _control_complete_turn(engine: SessionEngine) -> None:
+    _begin_all(engine)
+    engine.complete_turn("heron", "done")
+
+
+def _control_interrupt(engine: SessionEngine) -> None:
+    _begin_all(engine)
+    engine.interrupt_agent("heron")
+
+
+def _control_pause(engine: SessionEngine) -> None:
+    _begin_all(engine)
+    engine.pause_session()
+
+
+def _control_restart(engine: SessionEngine) -> None:
+    engine.mark_agent_failed("heron", "boom")
+    engine.restart_agent("heron")
+
+
+_ENGINE_CONTROLS: dict[str, Callable[[SessionEngine], None]] = {
+    "complete_turn": _control_complete_turn,
+    "interrupt_agent": _control_interrupt,
+    "pause_session": _control_pause,
+    "request_stop": lambda engine: engine.request_stop(),
+    "mark_agent_failed": lambda engine: engine.mark_agent_failed("heron", "boom"),
+    "restart_agent": _control_restart,
+    "resume_session": lambda engine: engine.resume_session(),
+}
+
+
+class TestEngineAndSharedFolderLockOrder:
+    """The poller and command-end hold the shared-folder lock and then need the database.
+
+    Every engine control that clears an agent's active commands must therefore do so only after its
+    own database transaction has committed; otherwise the two sides wait on each other forever.
+    """
+
+    @pytest.mark.parametrize("control", sorted(_ENGINE_CONTROLS))
+    @pytest.mark.parametrize(
+        ("store_op", "pause_in"),
+        [
+            ("poll", "safe_walk"),
+            ("poll", "safe_read_bytes"),
+            ("command_finished", "safe_read_bytes"),
+        ],
+    )
+    def test_engine_control_during_shared_folder_work_does_not_deadlock(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        control: str,
+        store_op: str,
+        pause_in: str,
+    ) -> None:
+        import board_harness.server.shared.attribution as attr_mod
+
+        db, _board, shared, _sse, engine = _setup(tmp_path)
+        (tmp_path / "shared" / "f.txt").write_text("new content", encoding="utf-8")
+
+        store_paused = threading.Event()
+        release_store = threading.Event()
+        engine_at_clear = threading.Event()
+        arm = threading.Event()
+        errors: list[BaseException] = []
+
+        orig_fs = getattr(attr_mod, pause_in)
+
+        def paused_fs(*args: object, **kwargs: object) -> object:
+            if arm.is_set() and threading.current_thread() is store_thread:
+                store_paused.set()
+                release_store.wait(10.0)
+            return orig_fs(*args, **kwargs)
+
+        orig_clear = shared.clear_active_commands
+
+        def observed_clear(agent_name: str | None = None) -> None:
+            if arm.is_set() and threading.current_thread() is engine_thread:
+                engine_at_clear.set()
+            orig_clear(agent_name)
+
+        monkeypatch.setattr(attr_mod, pause_in, paused_fs)
+        monkeypatch.setattr(shared, "clear_active_commands", observed_clear)
+
+        def store_side() -> None:
+            try:
+                if store_op == "poll":
+                    shared.poll_out_of_command()
+                else:
+                    shared.command_finished("ghost", "c9", 2.0, ["f.txt"], [])
+            except BaseException as exc:  # pragma: no cover - only on failure
+                errors.append(exc)
+
+        def engine_side() -> None:
+            try:
+                _ENGINE_CONTROLS[control](engine)
+            except BaseException as exc:  # pragma: no cover - only on failure
+                errors.append(exc)
+
+        store_thread = threading.Thread(target=store_side, daemon=True)
+        engine_thread = threading.Thread(target=engine_side, daemon=True)
+
+        arm.set()
+        store_thread.start()
+        assert store_paused.wait(5.0), "shared-folder side never reached the filesystem step"
+        engine_thread.start()
+        assert engine_at_clear.wait(5.0), f"{control} never asked to clear active commands"
+        release_store.set()
+        store_thread.join(5.0)
+        engine_thread.join(5.0)
+
+        if store_thread.is_alive() or engine_thread.is_alive():
+            # Both threads are stuck holding locks; closing the database here would hang as well.
+            pytest.fail(f"deadlock: {control} waited for the shared-folder lock inside a transaction")
+        assert not errors
+        db.close()
+

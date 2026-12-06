@@ -6,9 +6,11 @@ Mac-sleep-resilient heartbeat monitoring.
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import sqlite3
 import threading
+from collections.abc import Iterator
 from pathlib import Path, PurePosixPath
 from typing import Literal
 
@@ -1009,7 +1011,7 @@ class SessionEngine:
         changed_payloads: list[dict[str, object]] = []
         session_header: SessionHeaderView | None = None
 
-        with self._lock, self.db.transaction() as conn:
+        with self._lock, self._clear_commands_after_commit() as clear_after, self.db.transaction() as conn:
             row = self._require_agent(conn, agent_name)
             state: AgentState = row["state"]
             if state != "working":
@@ -1019,7 +1021,7 @@ class SessionEngine:
             turn_num = int(row["turn_number"])
             now = utc_now_iso()
             self._pending_cancel.discard(agent_name)
-            self.shared.clear_active_commands(agent_name)
+            clear_after.append(agent_name)
 
             had_model_call = agent_name in self._turn_has_model_call
             confirmed_seen = self._turn_confirmed_post_id.get(agent_name)
@@ -1198,18 +1200,33 @@ class SessionEngine:
     # ------------------------------------------------------------------
     # Agent & session controls
     # ------------------------------------------------------------------
+    @contextlib.contextmanager
+    def _clear_commands_after_commit(self) -> Iterator[list[str | None]]:
+        """Collect agents whose active shared-folder commands must be cleared, and clear them on exit.
+
+        Lock order is shared-folder lock first, database second: the poller and command-end hold the
+        shared-folder lock and then need the database. The engine must therefore never wait for the
+        shared-folder lock while it holds a database transaction, or the two sides deadlock. Enter
+        this *before* ``self.db.transaction()`` in the same ``with`` statement so it exits after the
+        commit, still under the engine lock. Nothing is cleared if the transaction raises.
+        """
+        pending: list[str | None] = []
+        yield pending
+        for agent_name in pending:
+            self.shared.clear_active_commands(agent_name)
+
     def interrupt_agent(self, agent_name: str) -> AgentView:
         nudged_payloads: list[dict[str, object]] = []
         session_header: SessionHeaderView | None = None
         settlement_notif: NotificationEvent | None = None
-        with self._lock, self.db.transaction() as conn:
+        with self._lock, self._clear_commands_after_commit() as clear_after, self.db.transaction() as conn:
             row = self._require_agent(conn, agent_name)
             state: AgentState = row["state"]
             transitioned = False
             if state == "working":
                 self._pending_cancel.add(agent_name)
                 self._clear_turn_tracking(agent_name)
-                self.shared.clear_active_commands(agent_name)
+                clear_after.append(agent_name)
                 target_state = "paused" if agent_name in self._pause_after_turn else "idle"
                 self._pause_after_turn.discard(agent_name)
                 conn.execute(
@@ -1350,7 +1367,7 @@ class SessionEngine:
 
     def pause_session(self) -> SessionSnapshot:
         changed_payloads: list[dict[str, object]] = []
-        with self._lock, self.db.transaction() as conn:
+        with self._lock, self._clear_commands_after_commit() as clear_after, self.db.transaction() as conn:
             now = utc_now_iso()
             latest_post_id = self._latest_post_id(conn)
             conn.execute(
@@ -1364,7 +1381,7 @@ class SessionEngine:
                 if state == "working":
                     self._pending_cancel.add(name)
                     self._clear_turn_tracking(name)
-                    self.shared.clear_active_commands(name)
+                    clear_after.append(name)
                     target_state = "paused" if name in self._pause_after_turn else "idle"
                     self._pause_after_turn.discard(name)
                     conn.execute(
@@ -1425,11 +1442,11 @@ class SessionEngine:
 
     def request_stop(self) -> None:
         """Signal all wrappers/supervisors to stop cleanly and interrupt working agents."""
-        with self._lock, self.db.transaction() as conn:
+        with self._lock, self._clear_commands_after_commit() as clear_after, self.db.transaction() as conn:
             self._stopping = True
             self._stop_observed_agents.clear()
             self._clear_turn_tracking(None)
-            self.shared.clear_active_commands(None)
+            clear_after.append(None)
             rows = conn.execute("SELECT name, state FROM agents").fetchall()
             for r in rows:
                 name = str(r["name"])
@@ -1461,7 +1478,7 @@ class SessionEngine:
     ) -> AgentView:
         already_failed = False
         session_header: SessionHeaderView | None = None
-        with self._lock, self.db.transaction() as conn:
+        with self._lock, self._clear_commands_after_commit() as clear_after, self.db.transaction() as conn:
             row = self._require_agent(conn, agent_name)
             # Finding #4: Ignore spurious wrapper failure reports racing with stop or an in-flight cancel.
             if self._stopping or (container_alive and agent_name in self._pending_cancel):
@@ -1472,7 +1489,7 @@ class SessionEngine:
             self._pause_after_turn.discard(agent_name)
             self._pending_cancel.discard(agent_name)
             self._clear_turn_tracking(agent_name)
-            self.shared.clear_active_commands(agent_name)
+            clear_after.append(agent_name)
 
             if already_failed:
                 # Preserve original failure timestamp/notice; update container_alive if container died.
@@ -1525,7 +1542,7 @@ class SessionEngine:
 
     def restart_agent(self, agent_name: str, *, container_alive: bool = True) -> AgentView:
         session_header: SessionHeaderView | None = None
-        with self._lock, self.db.transaction() as conn:
+        with self._lock, self._clear_commands_after_commit() as clear_after, self.db.transaction() as conn:
             row = self._require_agent(conn, agent_name)
             state: AgentState = row["state"]
             if state != "failed":
@@ -1537,7 +1554,7 @@ class SessionEngine:
             self._pending_cancel.discard(agent_name)
             self._pending_restart.add(agent_name)
             self._clear_turn_tracking(agent_name)
-            self.shared.clear_active_commands(agent_name)
+            clear_after.append(agent_name)
             conn.execute(
                 "UPDATE agents SET "
                 "state = 'idle', "
@@ -1576,7 +1593,7 @@ class SessionEngine:
         return view
 
     def resume_session(self) -> SessionSnapshot:
-        with self._lock, self.db.transaction() as conn:
+        with self._lock, self._clear_commands_after_commit() as clear_after, self.db.transaction() as conn:
             now = utc_now_iso()
             latest_post_id = self._latest_post_id(conn)
             self._pause_after_turn.clear()
@@ -1584,7 +1601,7 @@ class SessionEngine:
             self._stop_observed_agents.clear()
             self._clear_turn_tracking(None)
             self._stopping = False
-            self.shared.clear_active_commands(None)
+            clear_after.append(None)
 
             conn.execute(
                 "UPDATE session_meta SET stall_nudge_armed = 0, updated_at = ? WHERE id = 1",
